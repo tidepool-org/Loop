@@ -68,13 +68,7 @@ struct SystemStatusWidgetEntryView: View {
                         DeeplinkView(destination: .bolus)
                     }
                     
-                    HStack(alignment: .center, spacing: 5) {
-                        if entry.preMealPresetAllowed {
-                            DeeplinkView(destination: .preMeal, isActive: entry.preMealPresetActive)
-                        }
-                        
-                        DeeplinkView(destination: .customPresets, isActive: entry.customPresetActive)
-                    }
+                    DeeplinkView(destination: .customPresets, isActive: entry.presetActive)
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
