@@ -33,9 +33,7 @@ struct StatusWidgetTimelimeEntry: TimelineEntry {
     
     let eventualGlucose: GlucoseContext?
     
-    let preMealPresetAllowed: Bool
-    let preMealPresetActive: Bool
-    let customPresetActive: Bool
+    let presetActive: Bool
     
     // Whether context data is old
     var contextIsStale: Bool {
