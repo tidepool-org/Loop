@@ -532,14 +532,10 @@ final class LoopDataManager: ObservableObject {
 
             let lastStoredManualBolus = input.doses.last(
                 where: {
-                    $0.startDate >= lastManualBolusVisibilityWindowStartDate && $0.deliveryType == .bolus && $0.automatic == false
+                    $0.startDate >= lastManualBolusVisibilityWindowStartDate && $0.deliveryType == .bolus && $0.automatic == false && $0.volume > 0
                 })
 
-            if let lastStoredManualBolus,
-               self.lastManualBolus == nil || lastStoredManualBolus.startDate >= self.lastManualBolus!.startDate
-            {
-                self.lastManualBolus = LastManualBolus(amount: lastStoredManualBolus.volume, startDate: lastStoredManualBolus.startDate)
-            }
+            self.lastManualBolus = lastStoredManualBolus.map { LastManualBolus(amount: $0.volume, startDate: $0.startDate) }
         } catch {
             let loopError = error as? LoopError ?? .unknownError(error)
             logger.error("Error updating Loop state: %{public}@", String(describing: loopError))
@@ -1310,9 +1306,7 @@ extension LoopDataManager: SimpleBolusViewModelDelegate {
     }
     
     func enactBolus(units: Double, decisionId: UUID?, activationType: BolusActivationType) async throws {
-        let startDate = now
         try await deliveryDelegate?.enactBolus(units: units, decisionId: decisionId, activationType: activationType)
-        lastManualBolus = LastManualBolus(amount: units, startDate: startDate)
     }
     
 }

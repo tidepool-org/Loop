@@ -28,8 +28,12 @@ class MockDeliveryDelegate: DeliveryDelegate {
 
     var lastBolus: Double?
     var lastBolusActivationType: BolusActivationType?
+    var bolusError: Error?
 
     func enactBolus(units: Double, decisionId: UUID?, activationType: BolusActivationType) async throws {
+        if let bolusError {
+            throw bolusError
+        }
         lastBolus = units
         lastBolusActivationType = activationType
     }
