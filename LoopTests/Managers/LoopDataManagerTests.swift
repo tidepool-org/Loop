@@ -576,6 +576,45 @@ class LoopDataManagerTests: XCTestCase {
         XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.2)
         XCTAssertEqual(loopDataManager.lastManualBolus?.startDate, d(.minutes(-1)))
     }
+
+    func testLastManualBolusShowsBolusMissingFromAlgorithmInput() async {
+        await setUpDeliveredBolus()
+
+        // When recent insulin is estimated from reservoir readings, the algorithm input leaves out a bolus
+        // the pump has reported but not yet reconciled. The bolus records still have it.
+        doseStore.bolusHistory = (doseStore.doseHistory ?? []) + [manualBolus(0.5, at: d(.minutes(-1)), delivered: 0.5)]
+        await loopDataManager.updateDisplayState()
+
+        XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.5)
+        XCTAssertEqual(loopDataManager.lastManualBolus?.startDate, d(.minutes(-1)))
+    }
+
+    func testLastManualBolusIsNewestBolusWhateverTheRecordOrder() async {
+        await setUpDeliveredBolus()
+
+        doseStore.bolusHistory = [manualBolus(0.5, at: d(.minutes(-1)), delivered: 0.5)] + (doseStore.doseHistory ?? [])
+        await loopDataManager.updateDisplayState()
+
+        XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.5)
+        XCTAssertEqual(loopDataManager.lastManualBolus?.startDate, d(.minutes(-1)))
+    }
+
+    func testLastManualBolusIgnoresRefreshThatFinishesAfterANewerOne() async {
+        await setUpDeliveredBolus()
+
+        // The first refresh reads the records, then a bolus is recorded and a second refresh completes
+        // before the first one finishes.
+        doseStore.afterReadingBoluses = { [unowned self] in
+            doseStore.afterReadingBoluses = nil
+            doseStore.doseHistory?.append(manualBolus(0.5, at: d(.minutes(-1)), delivered: 0.5))
+            await loopDataManager.updateDisplayState()
+            XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.5)
+        }
+        await loopDataManager.updateDisplayState()
+
+        XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.5)
+        XCTAssertEqual(loopDataManager.lastManualBolus?.startDate, d(.minutes(-1)))
+    }
 }
 
 extension LoopDataManagerTests {
