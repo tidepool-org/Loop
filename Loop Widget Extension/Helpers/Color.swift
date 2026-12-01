@@ -16,4 +16,5 @@ extension Color {
     static let insulin = Color(.insulin)
     static let glucose = Color(.glucose)
     static let carbs = Color(.fresh)
+    static let presets = Color(.presets)
 }

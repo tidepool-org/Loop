@@ -19,10 +19,8 @@ fileprivate extension Deeplink {
             return .carbs
         case .bolus:
             return .insulin
-        case .preMeal:
-            return .carbs
-        case .customPresets:
-            return .glucose
+        case .preMeal, .customPresets:
+            return .presets
         }
     }
     
@@ -32,10 +30,8 @@ fileprivate extension Deeplink {
             return Image(.carbs)
         case .bolus:
             return Image(.bolus)
-        case .preMeal:
-            return Image(.premeal)
-        case .customPresets:
-            return Image(.workout)
+        case .preMeal, .customPresets:
+            return Image(.presets)
         }
     }
 }
