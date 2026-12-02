@@ -93,6 +93,9 @@ final class LoopDataManager: ObservableObject {
     // Represents the current state of the loop algorithm for display
     var displayState = AlgorithmDisplayState()
 
+    private var displayStateUpdatesStarted = 0
+    private var lastAppliedDisplayStateUpdate = 0
+
     // Display state convenience accessors
     var predictedGlucose: [PredictedGlucoseValue]? {
         displayState.output?.predictedGlucose
@@ -520,34 +523,51 @@ final class LoopDataManager: ObservableObject {
     }
 
     func updateDisplayState() async {
+        displayStateUpdatesStarted += 1
+        let update = displayStateUpdatesStarted
+
+        let lastManualBolusVisibilityWindowStartDate = now.addingTimeInterval(.days(-1))
 
         var newState = AlgorithmDisplayState()
         do {
-            let lastManualBolusVisibilityWindowStartDate = now.addingTimeInterval(.days(-1))
-
             var input = try await fetchData(for: now, ensureDosingCoverageStart: lastManualBolusVisibilityWindowStartDate)
             input.recommendationType = .manualBolus
             newState.input = input
             newState.output = await runAlgorithm(input: input)
-
-            let lastStoredManualBolus = input.doses.last(
-                where: {
-                    $0.startDate >= lastManualBolusVisibilityWindowStartDate && $0.deliveryType == .bolus && $0.automatic == false
-                })
-
-            if let lastStoredManualBolus,
-               self.lastManualBolus == nil || lastStoredManualBolus.startDate >= self.lastManualBolus!.startDate
-            {
-                self.lastManualBolus = LastManualBolus(amount: lastStoredManualBolus.volume, startDate: lastStoredManualBolus.startDate)
-            }
         } catch {
             let loopError = error as? LoopError ?? .unknownError(error)
             logger.error("Error updating Loop state: %{public}@", String(describing: loopError))
+        }
+
+        let storedManualBolus: Result<LastManualBolus?, Error>
+        do {
+            storedManualBolus = .success(try await lastStoredManualBolus(since: lastManualBolusVisibilityWindowStartDate))
+        } catch {
+            storedManualBolus = .failure(error)
+        }
+
+        guard update > lastAppliedDisplayStateUpdate else {
+            return
+        }
+        lastAppliedDisplayStateUpdate = update
+
+        switch storedManualBolus {
+        case .success(let bolus):
+            lastManualBolus = bolus
+        case .failure(let error):
+            logger.error("Error fetching last manual bolus: %{public}@", String(describing: error))
         }
         displayState = newState
         publishedMostRecentGlucoseDataDate = glucoseStore.latestGlucose?.startDate
         publishedMostRecentPumpDataDate = mostRecentPumpDataDate
         await updateRemoteRecommendation()
+    }
+
+    private func lastStoredManualBolus(since start: Date) async throws -> LastManualBolus? {
+        try await doseStore.getBoluses(start: start, end: nil)
+            .filter { $0.startDate >= start && $0.automatic != true && $0.volume > 0 }
+            .max { $0.startDate < $1.startDate }
+            .map { LastManualBolus(amount: $0.volume, startDate: $0.startDate) }
     }
 
     private nonisolated func runAlgorithm(input: StoredDataAlgorithmInput) async -> AlgorithmOutput<StoredCarbEntry> {
@@ -1310,9 +1330,7 @@ extension LoopDataManager: SimpleBolusViewModelDelegate {
     }
     
     func enactBolus(units: Double, decisionId: UUID?, activationType: BolusActivationType) async throws {
-        let startDate = now
         try await deliveryDelegate?.enactBolus(units: units, decisionId: decisionId, activationType: activationType)
-        lastManualBolus = LastManualBolus(amount: units, startDate: startDate)
     }
     
 }
