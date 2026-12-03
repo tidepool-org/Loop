@@ -364,6 +364,11 @@ final class DeviceDataManager {
             return .failure(UnknownPumpManagerIdentifierError())
         }
 
+        // An unfinished setup of the same pump is resumed rather than started again beside it.
+        if let pumpManager = pumpManager as? PumpManagerUI, !pumpManager.isOnboarded, pumpManager.pluginIdentifier == identifier {
+            return .success(.userInteractionRequired(pumpManager.settingsViewController(bluetoothProvider: bluetoothProvider, colorPalette: .default, allowDebugFeatures: FeatureFlags.allowDebugFeatures, allowedInsulinTypes: allowedInsulinTypes)))
+        }
+
         let result = pumpManagerUIType.setupViewController(initialSettings: settings, bluetoothProvider: bluetoothProvider, colorPalette: .default, allowDebugFeatures: FeatureFlags.allowDebugFeatures, prefersToSkipUserInteraction: prefersToSkipUserInteraction, allowedInsulinTypes: allowedInsulinTypes)
         
         if case .createdAndOnboarded(let pumpManagerUI) = result {
