@@ -273,6 +273,7 @@ struct PresetsView: View {
                             onSave: { updatedPreset in
                                 settingsManager.savePreset(updatedPreset)
                                 Task {
+                                    await temporaryPresetsManager.unschedulePresetReminderIfNeeded(preset)
                                     await temporaryPresetsManager.scheduleNextPresetReminder()
                                 }
                             },

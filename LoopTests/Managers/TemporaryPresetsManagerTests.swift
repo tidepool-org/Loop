@@ -94,4 +94,80 @@ class TemporaryPresetsManagerTests: XCTestCase {
         let actualOverrideRange = manager.effectiveCorrectionRangeSchedule()?.value(at: overrideStart.addingTimeInterval(2 /* hours */ * 60 * 60))
         XCTAssertEqual(actualOverrideRange, overrideTargetRange)
     }
+
+    func testScheduleNextPresetReminderSchedulesEveryPresetAtTheSameTime() async {
+        let startDate = Date().addingTimeInterval(.minutes(10))
+        let presets = ["Biking", "Jogging", "Strength Training"].map { makePreset(name: $0, scheduleStartDate: startDate) }
+        let alertIssuer = RecordingAlertIssuer()
+        manager = makeManager(presets: presets, alertIssuer: alertIssuer)
+
+        await manager.scheduleNextPresetReminder()
+
+        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier.alertIdentifier), presets.map(\.id))
+        for alert in alertIssuer.issuedAlerts {
+            guard case .delayed(let interval) = alert.trigger else {
+                return XCTFail("Expected a delayed trigger for \(alert.identifier)")
+            }
+            XCTAssertEqual(interval, .minutes(10), accuracy: 5)
+        }
+    }
+
+    func testScheduleNextPresetReminderSkipsUnscheduledAndPastPresets() async {
+        let scheduled = makePreset(name: "Scheduled", scheduleStartDate: Date().addingTimeInterval(.minutes(10)))
+        let presets = [
+            makePreset(name: "Unscheduled", scheduleStartDate: nil),
+            makePreset(name: "Past", scheduleStartDate: Date().addingTimeInterval(.minutes(-10))),
+            scheduled
+        ]
+        let alertIssuer = RecordingAlertIssuer()
+        manager = makeManager(presets: presets, alertIssuer: alertIssuer)
+
+        await manager.scheduleNextPresetReminder()
+
+        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier.alertIdentifier), [scheduled.id])
+    }
+
+    func testScheduleNextPresetReminderSkipsActiveIndefinitePreset() async {
+        let startDate = Date().addingTimeInterval(.minutes(10))
+        let activePreset = makePreset(name: "Active", scheduleStartDate: startDate, duration: .indefinite)
+        let otherPreset = makePreset(name: "Other", scheduleStartDate: startDate)
+        let presetHistory = TemporaryScheduleOverrideHistory()
+        presetHistory.recordOverride(activePreset.createOverride(enactTrigger: .local))
+        let alertIssuer = RecordingAlertIssuer()
+        manager = makeManager(presets: [activePreset, otherPreset], alertIssuer: alertIssuer, presetHistory: presetHistory)
+
+        await manager.scheduleNextPresetReminder()
+
+        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier.alertIdentifier), [otherPreset.id])
+        XCTAssertEqual(alertIssuer.retractedIdentifiers.map(\.alertIdentifier), [otherPreset.id])
+    }
+
+    private func makePreset(name: String, scheduleStartDate: Date?, duration: TemporaryScheduleOverride.Duration = .finite(.hours(1))) -> TemporaryPreset {
+        TemporaryPreset(
+            symbol: nil,
+            name: name,
+            settings: TemporaryPresetSettings(unit: .milligramsPerDeciliter, targetRange: DoubleRange(minValue: 130, maxValue: 150)),
+            duration: duration,
+            scheduleStartDate: scheduleStartDate
+        )
+    }
+
+    private func makeManager(presets: [TemporaryPreset], alertIssuer: AlertIssuer, presetHistory: TemporaryScheduleOverrideHistory = TemporaryScheduleOverrideHistory()) -> TemporaryPresetsManager {
+        var settings = self.settings
+        settings.overridePresets = presets
+        return TemporaryPresetsManager(settingsProvider: MockSettingsProvider(settings: settings), alertIssuer: alertIssuer, presetHistory: presetHistory)
+    }
+
+    private class RecordingAlertIssuer: AlertIssuer {
+        var issuedAlerts: [LoopKit.Alert] = []
+        var retractedIdentifiers: [LoopKit.Alert.Identifier] = []
+
+        func issueAlert(_ alert: LoopKit.Alert) {
+            issuedAlerts.append(alert)
+        }
+
+        func retractAlert(identifier: LoopKit.Alert.Identifier) {
+            retractedIdentifiers.append(identifier)
+        }
+    }
 }
