@@ -409,24 +409,12 @@ class TemporaryPresetsManager {
 
         let now = now
 
-        let preset = settings.overridePresets.reduce(into: nil as TemporaryPreset?) { result, preset in
-            if let nextScheduledTime = preset.nextScheduledStartAfter(now) {
-                if result == nil || nextScheduledTime < (result!.nextScheduledStartAfter(now)!) {
-                    result = preset
-                }
-            }
-        }
-
-        if let preset {
+        for preset in settings.overridePresets {
+            guard let nextScheduledTime = preset.nextScheduledStartAfter(now) else { continue }
+            if let activeOverride, activeOverride.presetId == preset.id, activeOverride.duration == .indefinite { continue }
 
             let nextScheduledPresetReminderIdentifier = Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: preset.id)
             await alertIssuer?.retractAlert(identifier: nextScheduledPresetReminderIdentifier)
-
-            let nextScheduledTime = preset.nextScheduledStartAfter(now)!
-
-            let formatter = DateFormatter()
-            formatter.dateStyle = .none
-            formatter.timeStyle = .short
 
             let title = NSLocalizedString("Start Scheduled Preset?", comment: "Scheduled preset reminder title")
             let body = String(
