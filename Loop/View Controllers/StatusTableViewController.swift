@@ -896,8 +896,12 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
             if let indexPath = tableView.indexPath(for: cell) {
                 self.tableView(tableView, updateSubtitleFor: cell, at: indexPath)
-                if Section(rawValue: indexPath.section)! == .charts && ChartRow(rawValue: indexPath.row)! == .iob {
-                    cell.setFooterView(content: iobFooterViewContent)
+                if Section(rawValue: indexPath.section)! == .charts {
+                    if ChartRow(rawValue: indexPath.row)! == .iob {
+                        cell.setFooterView(content: iobFooterViewContent)
+                    } else {
+                        clearChartFooter(cell)
+                    }
                 }
             }
         }
@@ -1018,6 +1022,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 cell.setTitleLabelText(label: NSLocalizedString("Glucose", comment: "The title of the glucose and prediction graph"))
                 cell.setTitleTextColor(color: ChartColorPalette.primary.glucoseTint)
                 cell.doesNavigate = settingsManager.dosingEnabled || !FeatureFlags.simpleBolusCalculatorEnabled
+                clearChartFooter(cell)
             case .iob:
                 cell.setSupplementalChartGenerator(generator: { [weak self] (frame) in
                     return self?.statusCharts.doseChart(withFrame: frame)?.view
@@ -1035,6 +1040,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 })
                 cell.setTitleLabelText(label: NSLocalizedString("Active Carbohydrates", comment: "The title of the Carbs On-Board graph"))
                 cell.setTitleTextColor(color: ChartColorPalette.primary.carbTint)
+                clearChartFooter(cell)
             }
 
             cell.setSubtitleTextColor(color: UIColor.secondaryLabel)
@@ -1164,6 +1170,10 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 .padding(.vertical)
                 .accessibilityIdentifier("text_ActiveInsulinFooter")
         }
+    }
+
+    private func clearChartFooter(_ cell: ChartTableViewCell) {
+        cell.setFooterView(content: nil as (() -> EmptyView)?)
     }
 
     private func tableView(_ tableView: UITableView, updateSubtitleFor cell: ChartTableViewCell, at indexPath: IndexPath) {
