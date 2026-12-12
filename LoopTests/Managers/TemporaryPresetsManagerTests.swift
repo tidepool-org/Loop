@@ -95,8 +95,10 @@ class TemporaryPresetsManagerTests: XCTestCase {
         XCTAssertEqual(actualOverrideRange, overrideTargetRange)
     }
 
+    private var now: Date { TestingDate.currentTestingDate() }
+
     func testScheduleNextPresetReminderSchedulesEveryPresetAtTheSameTime() async {
-        let startDate = Date().addingTimeInterval(.minutes(10))
+        let startDate = now.addingTimeInterval(.minutes(10))
         let presets = ["Biking", "Jogging", "Strength Training"].map { makePreset(name: $0, scheduleStartDate: startDate) }
         let alertIssuer = RecordingAlertIssuer()
         manager = makeManager(presets: presets, alertIssuer: alertIssuer)
@@ -113,10 +115,10 @@ class TemporaryPresetsManagerTests: XCTestCase {
     }
 
     func testScheduleNextPresetReminderSkipsUnscheduledAndPastPresets() async {
-        let scheduled = makePreset(name: "Scheduled", scheduleStartDate: Date().addingTimeInterval(.minutes(10)))
+        let scheduled = makePreset(name: "Scheduled", scheduleStartDate: now.addingTimeInterval(.minutes(10)))
         let presets = [
             makePreset(name: "Unscheduled", scheduleStartDate: nil),
-            makePreset(name: "Past", scheduleStartDate: Date().addingTimeInterval(.minutes(-10))),
+            makePreset(name: "Past", scheduleStartDate: now.addingTimeInterval(.minutes(-10))),
             scheduled
         ]
         let alertIssuer = RecordingAlertIssuer()
@@ -128,11 +130,11 @@ class TemporaryPresetsManagerTests: XCTestCase {
     }
 
     func testScheduleNextPresetReminderSkipsActiveIndefinitePreset() async {
-        let startDate = Date().addingTimeInterval(.minutes(10))
+        let startDate = now.addingTimeInterval(.minutes(10))
         let activePreset = makePreset(name: "Active", scheduleStartDate: startDate, duration: .indefinite)
         let otherPreset = makePreset(name: "Other", scheduleStartDate: startDate)
         let presetHistory = TemporaryScheduleOverrideHistory()
-        presetHistory.recordOverride(activePreset.createOverride(enactTrigger: .local))
+        presetHistory.recordOverride(activePreset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
         let alertIssuer = RecordingAlertIssuer()
         manager = makeManager(presets: [activePreset, otherPreset], alertIssuer: alertIssuer, presetHistory: presetHistory)
 
