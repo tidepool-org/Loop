@@ -254,8 +254,6 @@ class LoopAppManager: NSObject {
 
         temporaryPresetsManager.addTemporaryPresetObserver(analyticsServicesManager)
 
-        await temporaryPresetsManager.scheduleNextPresetReminder()
-
         self.carbStore = CarbStore(
             healthKitSampleStore: carbHealthStore,
             cacheStore: cacheStore,
@@ -650,6 +648,7 @@ class LoopAppManager: NSObject {
         self.state = state.next
 
         await alertManager.playbackAlertsFromPersistence()
+        await temporaryPresetsManager.scheduleNextPresetReminder()
     }
 
     // MARK: - Life Cycle
