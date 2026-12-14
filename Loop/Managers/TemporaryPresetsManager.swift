@@ -102,7 +102,6 @@ class TemporaryPresetsManager {
                 if oldPreset.duration == .indefinite {
                     Task { @MainActor in
                         await clearIndefinitePresetReminder(oldPreset)
-                        await schedulePresetReminders(for: settingsProvider.settings.overridePresets.filter { $0.id == oldPreset.presetId })
                     }
                 }
             }
@@ -118,6 +117,13 @@ class TemporaryPresetsManager {
                         await scheduleIndefinitePresetReminder(newPreset)
                     }
                 }
+            }
+
+            // Retract the started preset's reminder and re-arm the ended one's. Leave other presets' reminders alone: retracting
+            // dismisses one that is showing, so starting one of several simultaneous reminders would hide the others.
+            let changedPresetIds = [oldValue?.presetId, scheduleOverride?.presetId].compactMap { $0 }
+            Task { @MainActor in
+                await schedulePresetReminders(for: settingsProvider.settings.overridePresets.filter { changedPresetIds.contains($0.id) })
             }
 
             notify(forChange: .preferences)
@@ -417,11 +423,12 @@ class TemporaryPresetsManager {
         let now = now
 
         for preset in presets {
-            guard let nextScheduledTime = preset.nextScheduledStartAfter(now) else { continue }
-            if let activeOverride, activeOverride.presetId == preset.id, activeOverride.duration == .indefinite { continue }
-
             let nextScheduledPresetReminderIdentifier = scheduledPresetReminderIdentifier(for: preset.id)
             await alertIssuer?.retractAlert(identifier: nextScheduledPresetReminderIdentifier)
+
+            guard let nextScheduledTime = preset.nextScheduledStartAfter(now) else { continue }
+            // No reminder to start a preset that is already running; it is rescheduled when the preset ends
+            if activeOverride?.presetId == preset.id { continue }
 
             let title = NSLocalizedString("Start Scheduled Preset?", comment: "Scheduled preset reminder title")
             let body = String(

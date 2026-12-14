@@ -129,41 +129,57 @@ class TemporaryPresetsManagerTests: XCTestCase {
         XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier), [manager.scheduledPresetReminderIdentifier(for: scheduled.id)])
     }
 
-    func testScheduleNextPresetReminderSkipsActiveIndefinitePreset() async {
-        let startDate = now.addingTimeInterval(.minutes(10))
-        let activePreset = makePreset(name: "Active", scheduleStartDate: startDate, duration: .indefinite)
-        let otherPreset = makePreset(name: "Other", scheduleStartDate: startDate)
-        let presetHistory = TemporaryScheduleOverrideHistory()
-        presetHistory.recordOverride(activePreset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
-        let alertIssuer = RecordingAlertIssuer()
-        manager = makeManager(presets: [activePreset, otherPreset], alertIssuer: alertIssuer, presetHistory: presetHistory)
+    func testScheduleNextPresetReminderSkipsRunningPresets() async {
+        for duration: TemporaryScheduleOverride.Duration in [.indefinite, .finite(.hours(1))] {
+            let startDate = now.addingTimeInterval(.minutes(10))
+            let runningPreset = makePreset(name: "Running", scheduleStartDate: startDate, duration: duration)
+            let otherPreset = makePreset(name: "Other", scheduleStartDate: startDate)
+            let presetHistory = TemporaryScheduleOverrideHistory()
+            presetHistory.recordOverride(runningPreset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
+            let alertIssuer = RecordingAlertIssuer()
+            manager = makeManager(presets: [runningPreset, otherPreset], alertIssuer: alertIssuer, presetHistory: presetHistory)
 
-        await manager.scheduleNextPresetReminder()
+            await manager.scheduleNextPresetReminder()
 
-        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier), [manager.scheduledPresetReminderIdentifier(for: otherPreset.id)])
-        XCTAssertEqual(alertIssuer.retractedIdentifiers, [manager.scheduledPresetReminderIdentifier(for: otherPreset.id)])
+            XCTAssertEqual(alertIssuer.pendingIdentifiers, [manager.scheduledPresetReminderIdentifier(for: otherPreset.id)], "\(duration)")
+        }
     }
 
-    func testEndingIndefinitePresetSchedulesItsReminder() async {
-        let activePreset = makePreset(name: "Active", scheduleStartDate: now.addingTimeInterval(.minutes(10)), duration: .indefinite)
-        let presetHistory = TemporaryScheduleOverrideHistory()
-        presetHistory.recordOverride(activePreset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
-        let alertIssuer = RecordingAlertIssuer()
-        manager = makeManager(presets: [activePreset], alertIssuer: alertIssuer, presetHistory: presetHistory)
-        await manager.scheduleNextPresetReminder()
-        XCTAssertTrue(alertIssuer.issuedAlerts.isEmpty)
+    func testStartingPresetRetractsOnlyItsOwnReminder() async {
+        for duration: TemporaryScheduleOverride.Duration in [.indefinite, .finite(.hours(1))] {
+            let startDate = now.addingTimeInterval(.minutes(10))
+            let biking = makePreset(name: "Biking", scheduleStartDate: startDate, duration: duration)
+            let jogging = makePreset(name: "Jogging", scheduleStartDate: startDate)
+            let alertIssuer = RecordingAlertIssuer()
+            manager = makeManager(presets: [biking, jogging], alertIssuer: alertIssuer)
+            await manager.scheduleNextPresetReminder()
+            alertIssuer.retractedIdentifiers = []
 
-        let reminderScheduled = expectation(description: "scheduled reminder issued")
-        reminderScheduled.assertForOverFulfill = false
-        alertIssuer.onIssue = { _ in reminderScheduled.fulfill() }
-        manager.clearOverride()
-        await fulfillment(of: [reminderScheduled], timeout: 1)
+            manager.scheduleOverride = biking.createOverride(enactTrigger: .local, beginningAt: now)
+            await waitForReminderUpdates()
 
-        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier), [manager.scheduledPresetReminderIdentifier(for: activePreset.id)])
-        XCTAssertEqual(alertIssuer.retractedIdentifiers, [
-            LoopKit.Alert.Identifier(managerIdentifier: manager.managerIdentifier, alertIdentifier: activePreset.id),
-            manager.scheduledPresetReminderIdentifier(for: activePreset.id)
-        ])
+            let joggingReminder = manager.scheduledPresetReminderIdentifier(for: jogging.id)
+            XCTAssertFalse(alertIssuer.pendingIdentifiers.contains(manager.scheduledPresetReminderIdentifier(for: biking.id)), "\(duration)")
+            XCTAssertTrue(alertIssuer.pendingIdentifiers.contains(joggingReminder), "\(duration)")
+            XCTAssertFalse(alertIssuer.retractedIdentifiers.contains(joggingReminder), "\(duration)")
+        }
+    }
+
+    func testEndingPresetReschedulesItsReminder() async {
+        for duration: TemporaryScheduleOverride.Duration in [.indefinite, .finite(.hours(1))] {
+            let preset = makePreset(name: "Biking", scheduleStartDate: now.addingTimeInterval(.minutes(10)), duration: duration)
+            let presetHistory = TemporaryScheduleOverrideHistory()
+            presetHistory.recordOverride(preset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
+            let alertIssuer = RecordingAlertIssuer()
+            manager = makeManager(presets: [preset], alertIssuer: alertIssuer, presetHistory: presetHistory)
+            await manager.scheduleNextPresetReminder()
+            XCTAssertTrue(alertIssuer.pendingIdentifiers.isEmpty, "\(duration)")
+
+            manager.clearOverride()
+            await waitForReminderUpdates()
+
+            XCTAssertEqual(alertIssuer.pendingIdentifiers, [manager.scheduledPresetReminderIdentifier(for: preset.id)], "\(duration)")
+        }
     }
 
     func testStartingPresetFromItsReminderKeepsStillActiveReminder() async throws {
@@ -172,19 +188,18 @@ class TemporaryPresetsManagerTests: XCTestCase {
         manager = makeManager(presets: [preset], alertIssuer: alertIssuer)
         await manager.scheduleNextPresetReminder()
         let reminder = try XCTUnwrap(alertIssuer.issuedAlerts.first)
-        alertIssuer.issuedAlerts = []
-        alertIssuer.retractedIdentifiers = []
 
-        let stillActiveIssued = expectation(description: "Still Active reminder issued")
-        stillActiveIssued.assertForOverFulfill = false
-        alertIssuer.onIssue = { _ in stillActiveIssued.fulfill() }
         try await manager.handleAlertAction(actionIdentifier: "startPreset", from: reminder)
-        await fulfillment(of: [stillActiveIssued], timeout: 1)
+        await waitForReminderUpdates()
 
         let stillActiveIdentifier = LoopKit.Alert.Identifier(managerIdentifier: manager.managerIdentifier, alertIdentifier: preset.id)
-        XCTAssertEqual(alertIssuer.issuedAlerts.map(\.identifier), [stillActiveIdentifier])
-        XCTAssertEqual(alertIssuer.retractedIdentifiers, [reminder.identifier])
+        XCTAssertTrue(alertIssuer.pendingIdentifiers.contains(stillActiveIdentifier))
         XCTAssertFalse(alertIssuer.retractedIdentifiers.contains(stillActiveIdentifier))
+    }
+
+    // A preset change updates reminders in tasks; the recording issuer never suspends, so they finish quickly
+    private func waitForReminderUpdates() async {
+        try? await Task.sleep(for: .milliseconds(100))
     }
 
     private func makePreset(name: String, scheduleStartDate: Date?, duration: TemporaryScheduleOverride.Duration = .finite(.hours(1))) -> TemporaryPreset {
@@ -206,15 +221,16 @@ class TemporaryPresetsManagerTests: XCTestCase {
     private class RecordingAlertIssuer: AlertIssuer {
         var issuedAlerts: [LoopKit.Alert] = []
         var retractedIdentifiers: [LoopKit.Alert.Identifier] = []
-        var onIssue: ((LoopKit.Alert) -> Void)?
+        var pendingIdentifiers: Set<LoopKit.Alert.Identifier> = []
 
         func issueAlert(_ alert: LoopKit.Alert) {
             issuedAlerts.append(alert)
-            onIssue?(alert)
+            pendingIdentifiers.insert(alert.identifier)
         }
 
         func retractAlert(identifier: LoopKit.Alert.Identifier) {
             retractedIdentifiers.append(identifier)
+            pendingIdentifiers.remove(identifier)
         }
     }
 }
