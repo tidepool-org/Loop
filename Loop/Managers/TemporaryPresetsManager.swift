@@ -102,6 +102,7 @@ class TemporaryPresetsManager {
                 if oldPreset.duration == .indefinite {
                     Task { @MainActor in
                         await clearIndefinitePresetReminder(oldPreset)
+                        await schedulePresetReminders(for: settingsProvider.settings.overridePresets.filter { $0.id == oldPreset.presetId })
                     }
                 }
             }
@@ -398,22 +399,28 @@ class TemporaryPresetsManager {
         return lastUsed![id]
     }
     
+    func scheduledPresetReminderIdentifier(for presetId: String) -> Alert.Identifier {
+        Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: "scheduled-\(presetId)")
+    }
+
     func unschedulePresetReminderIfNeeded(_ preset: SelectablePreset) async {
         guard preset.isScheduled else { return }
-        await alertIssuer?.retractAlert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: preset.id))
+        await alertIssuer?.retractAlert(identifier: scheduledPresetReminderIdentifier(for: preset.id))
     }
 
     func scheduleNextPresetReminder() async {
+        await schedulePresetReminders(for: settingsProvider.settings.overridePresets)
+    }
 
-        let settings = settingsProvider.settings
+    private func schedulePresetReminders(for presets: [TemporaryPreset]) async {
 
         let now = now
 
-        for preset in settings.overridePresets {
+        for preset in presets {
             guard let nextScheduledTime = preset.nextScheduledStartAfter(now) else { continue }
             if let activeOverride, activeOverride.presetId == preset.id, activeOverride.duration == .indefinite { continue }
 
-            let nextScheduledPresetReminderIdentifier = Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: preset.id)
+            let nextScheduledPresetReminderIdentifier = scheduledPresetReminderIdentifier(for: preset.id)
             await alertIssuer?.retractAlert(identifier: nextScheduledPresetReminderIdentifier)
 
             let title = NSLocalizedString("Start Scheduled Preset?", comment: "Scheduled preset reminder title")
@@ -476,7 +483,7 @@ extension TemporaryPresetsManager : AlertResponder {
            let presetIdentifier = metdata["presetId"]?.wrapped as? String
         {
             startPreset(withIdentifier: presetIdentifier)
-            await alertIssuer?.retractAlert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: presetIdentifier))
+            await alertIssuer?.retractAlert(identifier: alert.identifier)
         } else {
             log.error("Could not identify preset to activate for alert action: actionIdentifier=%{public}@, alert=%{public}@", actionIdentifier, String(describing: alert))
         }
