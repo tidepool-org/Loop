@@ -182,6 +182,22 @@ class TemporaryPresetsManagerTests: XCTestCase {
         }
     }
 
+    func testFinitePresetRunningAtLaunchRearmsReminderWhenItEnds() async {
+        let preset = makePreset(name: "Biking", scheduleStartDate: now.addingTimeInterval(.hours(2)), duration: .finite(.seconds(1)))
+        let presetHistory = TemporaryScheduleOverrideHistory()
+        presetHistory.recordOverride(preset.createOverride(enactTrigger: .local, beginningAt: now), at: now)
+        let alertIssuer = RecordingAlertIssuer()
+        // A new manager restoring the running preset from history, as on relaunch
+        manager = makeManager(presets: [preset], alertIssuer: alertIssuer, presetHistory: presetHistory)
+        await manager.scheduleNextPresetReminder()
+        XCTAssertTrue(alertIssuer.pendingIdentifiers.isEmpty)
+
+        try? await Task.sleep(for: .seconds(2))
+
+        XCTAssertNil(manager.scheduleOverride)
+        XCTAssertEqual(alertIssuer.pendingIdentifiers, [manager.scheduledPresetReminderIdentifier(for: preset.id)])
+    }
+
     func testStartingPresetFromItsReminderKeepsStillActiveReminder() async throws {
         let preset = makePreset(name: "Biking", scheduleStartDate: now.addingTimeInterval(.minutes(10)), duration: .indefinite)
         let alertIssuer = RecordingAlertIssuer()
