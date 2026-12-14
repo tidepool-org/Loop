@@ -389,7 +389,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
     // With a vertical status bar there is no top safe area inset, so keep the first row clear of the display corners.
     private var cornerClearanceTopInset: CGFloat {
-        guard #available(iOS 26.0, *), let window = view.window else { return 0 }
+        guard #available(iOS 26.0, *), ActionTabBarMetrics.hasVerticalStatusBar, let window = view.window else { return 0 }
         return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top - window.safeAreaInsets.top)
     }
 
