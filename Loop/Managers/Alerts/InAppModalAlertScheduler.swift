@@ -17,6 +17,8 @@ public class InAppModalAlertScheduler {
 
     private var alertsPresented: [Alert.Identifier: (UIAlertController, Alert)] = [:]
     private var alertsPending: [Alert.Identifier: (Timer, Alert)] = [:]
+    private var alertsQueued: [Alert.Identifier: UUID] = [:]
+    private var lastPresentation: Task<Void, Never>?
 
     typealias ActionFactoryFunction = (String?, UIAlertAction.Style, ((UIAlertAction) -> Void)?) -> UIAlertAction
     private let newActionFunc: ActionFactoryFunction
@@ -54,6 +56,7 @@ public class InAppModalAlertScheduler {
         log.default("unscheduleAlert modal alert: %{public}@", String(describing: identifier))
 
         removePendingAlert(identifier: identifier)
+        alertsQueued[identifier] = nil
         await removePresentedAlert(identifier: identifier)
     }
 
@@ -100,7 +103,15 @@ extension InAppModalAlertScheduler {
         guard let content = alert.foregroundContent else {
             return
         }
-        Task { @MainActor in
+        let queueToken = UUID()
+        alertsQueued[alert.identifier] = queueToken
+        let previousPresentation = lastPresentation
+        lastPresentation = Task { @MainActor in
+            await previousPresentation?.value
+            guard alertsQueued[alert.identifier] == queueToken else {
+                return
+            }
+            alertsQueued[alert.identifier] = nil
             log.default("Presenting modal alert: %{public}@", String(describing: alert.identifier))
             if self.isAlertPresented(identifier: alert.identifier) {
                 return

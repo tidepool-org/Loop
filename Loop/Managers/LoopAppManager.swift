@@ -254,8 +254,6 @@ class LoopAppManager: NSObject {
 
         temporaryPresetsManager.addTemporaryPresetObserver(analyticsServicesManager)
 
-        await temporaryPresetsManager.scheduleNextPresetReminder()
-
         self.carbStore = CarbStore(
             healthKitSampleStore: carbHealthStore,
             cacheStore: cacheStore,
@@ -650,6 +648,7 @@ class LoopAppManager: NSObject {
         self.state = state.next
 
         await alertManager.playbackAlertsFromPersistence()
+        await temporaryPresetsManager.scheduleNextPresetReminder()
     }
 
     // MARK: - Life Cycle
@@ -823,9 +822,17 @@ class LoopAppManager: NSObject {
 
 extension LoopAppManager: AlertPresenter {
     func present(_ viewControllerToPresent: UIViewController, animated: Bool) async {
-        await withCheckedContinuation { continuation in
-            self.rootViewController?.topmostViewController.present(viewControllerToPresent, animated: animated) {
+        guard let presenter = rootViewController?.topmostViewController else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var isResumed = false
+            let resume = {
+                guard !isResumed else { return }
+                isResumed = true
                 continuation.resume()
+            }
+            presenter.present(viewControllerToPresent, animated: animated, completion: resume)
+            if viewControllerToPresent.presentingViewController == nil {
+                resume()
             }
         }
     }

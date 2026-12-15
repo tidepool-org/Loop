@@ -51,6 +51,9 @@ struct BolusEntryView: View {
                     .listRowBackground(Color.clear)
             }
             .contentMargins(.top, 16, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                viewModel.screenWidthDidChange(to: width)
+            }
             .insetGroupedListStyle()
             .keepKeyboardFieldVisible(focusedField, in: scrollProxy, anchor: focusedField == .manualGlucose ? .bottom : .center)
             .inputForm(isFocused: bolusFieldFocused || manualGlucoseFieldFocused) {

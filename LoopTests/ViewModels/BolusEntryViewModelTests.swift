@@ -149,6 +149,17 @@ class BolusEntryViewModelTests: XCTestCase {
         XCTAssertEqual(expected, bolusEntryViewModel.chartDateInterval)
     }
 
+    func testChartDateIntervalFollowsScreenWidthChange() throws {
+        let initialInterval = bolusEntryViewModel.chartDateInterval
+
+        bolusEntryViewModel.screenWidthDidChange(to: 1024)
+        XCTAssertGreaterThan(bolusEntryViewModel.chartDateInterval.duration, initialInterval.duration)
+
+        // Same range as a screen opened fresh at this width
+        bolusEntryViewModel.screenWidthDidChange(to: 512)
+        XCTAssertEqual(initialInterval, bolusEntryViewModel.chartDateInterval)
+    }
+
     // MARK: updating state
 
     func testUpdateDisableManualGlucoseEntryIfNecessaryStaleGlucose() async throws {
