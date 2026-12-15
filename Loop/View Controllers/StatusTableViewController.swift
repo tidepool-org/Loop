@@ -807,6 +807,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         let hudWasVisible = self.shouldShowHUD
         let statusWasVisible = self.shouldShowStatus
 
+        let oldPresetsRowMode = self.presetsRowMode
         let oldStatusRowMode = self.statusRowMode
 
         self.presetsRowMode = determinePresetsRowMode()
@@ -827,13 +828,25 @@ final class StatusTableViewController: LoopChartsTableViewController {
         
         updateBannerRow(animated: animated)
         
+        let presetsIndexPath = IndexPath(row: PresetsRow.presets.rawValue, section: Section.presets.rawValue)
+
         switch (presetsWasVisible, presetsIsVisible) {
         case (false, true):
-            tableView.insertRows(at: [IndexPath(row: 0, section: Section.presets.rawValue)], with: animated ? .top : .none)
+            tableView.insertRows(at: [presetsIndexPath], with: animated ? .top : .none)
         case (true, false):
-            tableView.deleteRows(at: [IndexPath(row: 0, section: Section.presets.rawValue)], with: animated ? .fade : .none)
-        default:
-            tableView.reloadRows(at: [IndexPath(row: 0, section: Section.presets.rawValue)], with: animated ? .automatic : .none)
+            tableView.deleteRows(at: [presetsIndexPath], with: animated ? .fade : .none)
+        case (true, true):
+            if case .scheduleOverrideEnabled(let oldOverride) = oldPresetsRowMode,
+               case .scheduleOverrideEnabled(let newOverride) = presetsRowMode,
+               oldOverride.syncIdentifier == newOverride.syncIdentifier,
+               let cell = tableView.cellForRow(at: presetsIndexPath)
+            {
+                cell.contentConfiguration = presetBannerConfiguration(for: newOverride)
+            } else {
+                tableView.reloadRows(at: [presetsIndexPath], with: animated ? .automatic : .none)
+            }
+        case (false, false):
+            break
         }
         
         switch (hudWasVisible, hudIsVisible) {
@@ -932,6 +945,13 @@ final class StatusTableViewController: LoopChartsTableViewController {
     private class GradientView: UIView {
         override static var layerClass: AnyClass { CAGradientLayer.self }
     }
+
+    private func presetBannerConfiguration(for override: TemporaryScheduleOverride) -> some UIContentConfiguration {
+        UIHostingConfiguration {
+            ActivePresetBanner(override: override)
+        }
+        .margins(.all, 0)
+    }
     
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section)! {
@@ -942,11 +962,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             case .hidden:
                 break
             case .scheduleOverrideEnabled(let override):
-                cell.contentConfiguration = UIHostingConfiguration  {
-                    ActivePresetBanner(override: override)
-                }
-                .margins(.all, 0)
-                
+                cell.contentConfiguration = presetBannerConfiguration(for: override)
                 cell.backgroundColor = .presets
                 cell.selectionStyle = .none
             }
