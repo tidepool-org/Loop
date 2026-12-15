@@ -130,7 +130,7 @@ private struct LoopStatusGlassContent: View {
                 LoopCircleView(
                     closedLoop: viewModel.loopIconClosed,
                     freshness: viewModel.freshness,
-                    deviceIssue: viewModel.isCGMInoperable || viewModel.isPumpInoperable || viewModel.hasBluetoothIssue
+                    deviceIssue: viewModel.deviceIssue
                 )
                 .padding(4)
                 .accessibilityHidden(true)
@@ -223,17 +223,13 @@ struct LoopStatusModalView: View {
         }
     }
     
-    private var deviceIssue: Bool {
-        viewModel.isCGMInoperable || viewModel.isPumpInoperable || viewModel.hasBluetoothIssue
-    }
-    
     var body: some View {
         VStack {
             closeButton
                 .padding(5)
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
-            LoopCircleView(closedLoop: viewModel.loopIconClosed, freshness: viewModel.freshness, deviceIssue: deviceIssue)
+            LoopCircleView(closedLoop: viewModel.loopIconClosed, freshness: viewModel.freshness, deviceIssue: viewModel.deviceIssue)
                 .environment(\.loopStatusColorPalette, loopStatusColors)
                 .padding(.bottom)
 
@@ -387,7 +383,11 @@ class LoopStatusModalViewModel {
     var isCGMInoperable: Bool {
         deviceManager?.cgmManager == nil || deviceManager?.cgmManager?.isInoperable == true
     }
-    
+
+    var deviceIssue: Bool {
+        isCGMInoperable || isCGMInSignalLoss || isPumpInoperable || isPumpInSignalLoss || hasBluetoothIssue
+    }
+
     private var dateTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium

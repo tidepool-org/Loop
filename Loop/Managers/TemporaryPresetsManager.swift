@@ -45,6 +45,9 @@ class TemporaryPresetsManager {
         TemporaryScheduleOverrideHistory.relevantTimeWindow = Bundle.main.localCacheDuration
 
         _scheduleOverride = self.presetHistory.activeOverride(at: now)
+        if let scheduleOverride {
+            scheduleClearOverride(override: scheduleOverride)
+        }
 
         overrideIntentObserver = UserDefaults.appGroup?.observe(
             \.intentExtensionOverrideToSet,
@@ -117,6 +120,13 @@ class TemporaryPresetsManager {
                         await scheduleIndefinitePresetReminder(newPreset)
                     }
                 }
+            }
+
+            // Retract the started preset's reminder and re-arm the ended one's. Leave other presets' reminders alone: retracting
+            // dismisses one that is showing, so starting one of several simultaneous reminders would hide the others.
+            let changedPresetIds = [oldValue?.presetId, scheduleOverride?.presetId].compactMap { $0 }
+            Task { @MainActor in
+                await schedulePresetReminders(for: settingsProvider.settings.overridePresets.filter { changedPresetIds.contains($0.id) })
             }
 
             notify(forChange: .preferences)
@@ -398,35 +408,30 @@ class TemporaryPresetsManager {
         return lastUsed![id]
     }
     
+    func scheduledPresetReminderIdentifier(for presetId: String) -> Alert.Identifier {
+        Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: "scheduled-\(presetId)")
+    }
+
     func unschedulePresetReminderIfNeeded(_ preset: SelectablePreset) async {
         guard preset.isScheduled else { return }
-        await alertIssuer?.retractAlert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: preset.id))
+        await alertIssuer?.retractAlert(identifier: scheduledPresetReminderIdentifier(for: preset.id))
     }
 
     func scheduleNextPresetReminder() async {
+        await schedulePresetReminders(for: settingsProvider.settings.overridePresets)
+    }
 
-        let settings = settingsProvider.settings
+    private func schedulePresetReminders(for presets: [TemporaryPreset]) async {
 
         let now = now
 
-        let preset = settings.overridePresets.reduce(into: nil as TemporaryPreset?) { result, preset in
-            if let nextScheduledTime = preset.nextScheduledStartAfter(now) {
-                if result == nil || nextScheduledTime < (result!.nextScheduledStartAfter(now)!) {
-                    result = preset
-                }
-            }
-        }
-
-        if let preset {
-
-            let nextScheduledPresetReminderIdentifier = Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: preset.id)
+        for preset in presets {
+            let nextScheduledPresetReminderIdentifier = scheduledPresetReminderIdentifier(for: preset.id)
             await alertIssuer?.retractAlert(identifier: nextScheduledPresetReminderIdentifier)
 
-            let nextScheduledTime = preset.nextScheduledStartAfter(now)!
-
-            let formatter = DateFormatter()
-            formatter.dateStyle = .none
-            formatter.timeStyle = .short
+            guard let nextScheduledTime = preset.nextScheduledStartAfter(now) else { continue }
+            // No reminder to start a preset that is already running; it is rescheduled when the preset ends
+            if activeOverride?.presetId == preset.id { continue }
 
             let title = NSLocalizedString("Start Scheduled Preset?", comment: "Scheduled preset reminder title")
             let body = String(
@@ -488,7 +493,7 @@ extension TemporaryPresetsManager : AlertResponder {
            let presetIdentifier = metdata["presetId"]?.wrapped as? String
         {
             startPreset(withIdentifier: presetIdentifier)
-            await alertIssuer?.retractAlert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: presetIdentifier))
+            await alertIssuer?.retractAlert(identifier: alert.identifier)
         } else {
             log.error("Could not identify preset to activate for alert action: actionIdentifier=%{public}@, alert=%{public}@", actionIdentifier, String(describing: alert))
         }

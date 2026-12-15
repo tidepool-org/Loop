@@ -151,7 +151,7 @@ final class BolusEntryViewModel: ObservableObject {
     private weak var delegate: BolusEntryViewModelDelegate?
     weak var deliveryDelegate: DeliveryDelegate?
     private let now: () -> Date
-    private let screenWidth: CGFloat
+    private var screenWidth: CGFloat
     private let debounceIntervalMilliseconds: Int
     private let uuidProvider: () -> String
     private let carbEntryDateFormatter: DateFormatter
@@ -686,6 +686,12 @@ final class BolusEntryViewModel: ObservableObject {
         } else {
             dosingDecision.glucoseTargetRangeSchedule = targetGlucoseSchedule
         }
+    }
+
+    func screenWidthDidChange(to width: CGFloat) {
+        guard width > 0, width != screenWidth else { return }
+        screenWidth = width
+        updateChartDateInterval()
     }
 
     private func updateChartDateInterval() {

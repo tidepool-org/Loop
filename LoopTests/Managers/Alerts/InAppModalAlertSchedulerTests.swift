@@ -65,6 +65,29 @@ class InAppModalAlertSchedulerTests: XCTestCase {
         }
     }
 
+    // Takes a while to present, like UIKit animating an alert in
+    class SlowAlertPresenter: AlertPresenter {
+        var presentedTitles: [String?] = []
+        var presentationsInProgress = 0
+        var maxPresentationsInProgress = 0
+        var expectedPresentationCount = 0
+        var allPresentedExpectation: XCTestExpectation?
+
+        func present(_ viewControllerToPresent: UIViewController, animated flag: Bool) async {
+            presentationsInProgress += 1
+            maxPresentationsInProgress = max(maxPresentationsInProgress, presentationsInProgress)
+            try? await Task.sleep(for: .milliseconds(50))
+            presentationsInProgress -= 1
+            presentedTitles.append(viewControllerToPresent.title)
+            if presentedTitles.count == expectedPresentationCount {
+                allPresentedExpectation?.fulfill()
+            }
+        }
+
+        func dismissTopMost(animated: Bool) async { }
+        func dismissAlert(_ alertToDismiss: UIAlertController, animated: Bool) async { }
+    }
+
     static let managerIdentifier = "managerIdentifier"
     let alertIdentifier = Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: "bar")
     let foregroundContent = Alert.Content(title: "FOREGROUND", body: "foreground", acknowledgeActionButtonLabel: "")
@@ -166,6 +189,41 @@ class InAppModalAlertSchedulerTests: XCTestCase {
         XCTAssertNil(mockViewController.viewControllerPresented)
     }
     
+    private func immediateAlert(named name: String) -> Alert {
+        let content = Alert.Content(title: name, body: name, acknowledgeActionButtonLabel: "")
+        return Alert(identifier: Alert.Identifier(managerIdentifier: Self.managerIdentifier, alertIdentifier: name), foregroundContent: content, backgroundContent: content, trigger: .immediate)
+    }
+
+    func testAlertsIssuedTogetherArePresentedOneAtATime() async {
+        let presenter = SlowAlertPresenter()
+        presenter.expectedPresentationCount = 3
+        presenter.allPresentedExpectation = expectation(description: "all alerts presented")
+        let scheduler = InAppModalAlertScheduler(alertPresenter: presenter, alertManagerResponder: mockAlertManagerResponder, newActionFunc: MockAlertAction.init)
+
+        for name in ["first", "second", "third"] {
+            scheduler.scheduleAlert(immediateAlert(named: name))
+        }
+
+        await fulfillment(of: [presenter.allPresentedExpectation!], timeout: 2)
+        XCTAssertEqual(["first", "second", "third"], presenter.presentedTitles)
+        XCTAssertEqual(1, presenter.maxPresentationsInProgress)
+    }
+
+    func testAlertRetractedWhileWaitingToPresentIsNotPresented() async {
+        let presenter = SlowAlertPresenter()
+        presenter.expectedPresentationCount = 2
+        presenter.allPresentedExpectation = expectation(description: "remaining alerts presented")
+        let scheduler = InAppModalAlertScheduler(alertPresenter: presenter, alertManagerResponder: mockAlertManagerResponder, newActionFunc: MockAlertAction.init)
+
+        for name in ["first", "second", "third"] {
+            scheduler.scheduleAlert(immediateAlert(named: name))
+        }
+        await scheduler.unscheduleAlert(identifier: immediateAlert(named: "second").identifier)
+
+        await fulfillment(of: [presenter.allPresentedExpectation!], timeout: 2)
+        XCTAssertEqual(["first", "third"], presenter.presentedTitles)
+    }
+
     func testIssueImmediateAlertWithoutForegroundContentDoesNothing() {
         let alert = Alert(identifier: alertIdentifier, foregroundContent: nil, backgroundContent: backgroundContent, trigger: .immediate)
         inAppModalAlertScheduler.scheduleAlert(alert)
