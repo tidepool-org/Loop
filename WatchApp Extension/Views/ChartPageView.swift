@@ -113,7 +113,7 @@ struct ChartPageView: View {
     }
 
     var lastBolus: Text {
-        guard let lastBolus = loopManager.activeContext?.lastManualBolus else {
+        guard let lastBolus = loopManager.activeContext?.lastManualBolus, lastBolus.isVisible(at: Date()) else {
             return Text("-")
         }
 

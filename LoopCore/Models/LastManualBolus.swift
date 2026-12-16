@@ -12,9 +12,17 @@ public struct LastManualBolus: RawRepresentable {
     public let amount: Double
     public let startDate: Date
 
+    /// How long after delivery a manual bolus is shown as the last bolus (24 hours).
+    public static let visibilityWindow: TimeInterval = 24 * 60 * 60
+
     public init (amount: Double, startDate: Date) {
         self.amount = amount
         self.startDate = startDate
+    }
+
+    /// Whether the bolus is recent enough to show as the last bolus at `date`.
+    public func isVisible(at date: Date) -> Bool {
+        startDate >= date.addingTimeInterval(-Self.visibilityWindow)
     }
 
     public init?(rawValue: RawValue) {

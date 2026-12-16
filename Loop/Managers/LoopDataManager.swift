@@ -526,7 +526,7 @@ final class LoopDataManager: ObservableObject {
         displayStateUpdatesStarted += 1
         let update = displayStateUpdatesStarted
 
-        let lastManualBolusVisibilityWindowStartDate = now.addingTimeInterval(.days(-1))
+        let lastManualBolusVisibilityWindowStartDate = now.addingTimeInterval(-LastManualBolus.visibilityWindow)
 
         var newState = AlgorithmDisplayState()
         do {
@@ -1661,17 +1661,18 @@ extension LoopDataManager: LoopControl {
 
         let now = now
 
-        // need to compare amounts that the pump can actually deliver, instead of calculated amounts
         guard let neutralBasal = input.basal.closestPrior(to: now)?.value,
-              let deliverableNeutralBasal = deliveryDelegate?.roundBolusVolume(units: neutralBasal),
+              let deliverableNeutralBasal = deliveryDelegate?.roundBasalRate(unitsPerHour: neutralBasal),
               let currentlyDeliveredBasalRate = currentBasalRate(at: now)
         else {
             return nil
         }
 
-        if currentlyDeliveredBasalRate > deliverableNeutralBasal {
+        let deliveryDifference = currentlyDeliveredBasalRate - deliverableNeutralBasal
+
+        if deliveryDifference > Self.basalRateComparisonTolerance {
             return .increasedInsulin
-        } else if currentlyDeliveredBasalRate < deliverableNeutralBasal {
+        } else if deliveryDifference < -Self.basalRateComparisonTolerance {
             if currentlyDeliveredBasalRate == 0 {
                 return .minimumDelivery
             } else {
@@ -1686,9 +1687,14 @@ extension LoopDataManager: LoopControl {
             if !recentAutomaticBoluses.isEmpty {
                 return .increasedInsulin
             }
-            return scheduledBasalRate(at: now) != deliverableNeutralBasal ? .neutralOverride : .neutralNoOverride
+            let presetAdjustsBasal = scheduledBasalRate(at: now).map {
+                abs($0 - deliverableNeutralBasal) > Self.basalRateComparisonTolerance
+            } ?? true
+            return presetAdjustsBasal ? .neutralOverride : .neutralNoOverride
         }
     }
+
+    static let basalRateComparisonTolerance: Double = 0.001
 }
 
 extension LoopDataManager: AutomationHistoryProvider {
