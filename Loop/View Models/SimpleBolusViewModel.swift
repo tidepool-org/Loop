@@ -31,6 +31,8 @@ protocol SimpleBolusViewModelDelegate: AnyObject {
 
     func computeSimpleBolusRecommendation(at date: Date, mealCarbs: LoopQuantity?, manualGlucose: LoopQuantity?) -> BolusDosingDecision?
 
+    func roundBolusVolume(units: Double) -> Double
+
     var maximumBolus: Double? { get }
 
     var suspendThreshold: LoopQuantity? { get }
@@ -49,6 +51,7 @@ class SimpleBolusViewModel: ObservableObject {
     enum Alert: Int {
         case carbEntryPersistenceFailure
         case manualGlucoseEntryPersistenceFailure
+        case bolusTooSmall
         case infoPopup
     }
     
@@ -178,7 +181,7 @@ class SimpleBolusViewModel: ObservableObject {
 
     @Published var enteredBolusString: String {
         didSet {
-            if let enteredBolusAmount = Self.doseAmountFormatter.number(from: enteredBolusString)?.doubleValue, enteredBolusAmount > 0 {
+            if let enteredBolusAmount = Self.bolusAmountFormatter.number(from: enteredBolusString)?.doubleValue, enteredBolusAmount > 0 {
                 bolus = LoopQuantity(unit: .internationalUnit, doubleValue: enteredBolusAmount)
             } else {
                 bolus = nil
@@ -214,11 +217,11 @@ class SimpleBolusViewModel: ObservableObject {
     private var recommendation: Double? = nil {
         didSet {
             if let recommendation = recommendation, let maxBolus = delegate.maximumBolus {
-                recommendedBolus = Self.doseAmountFormatter.string(from: recommendation)!
+                recommendedBolus = Self.bolusAmountFormatter.string(from: recommendation)!
                 if didEditBolusAmount {
                     enteredBolusString = "0"
                 } else {
-                    enteredBolusString = Self.doseAmountFormatter.string(from: min(recommendation, maxBolus))!
+                    enteredBolusString = Self.bolusAmountFormatter.string(from: min(recommendation, maxBolus))!
                 }
             } else {
                 recommendedBolus = NSLocalizedString("–", comment: "String denoting lack of a recommended bolus amount in the simple bolus calculator")
@@ -231,7 +234,11 @@ class SimpleBolusViewModel: ObservableObject {
     
     private var recommendationDate: Date?
 
-    private static let doseAmountFormatter: NumberFormatter = {
+    private static let bolusAmountFormatter: NumberFormatter = {
+        QuantityFormatter(for: .internationalUnit).numberFormatter
+    }()
+
+    private static let activeInsulinFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 1
@@ -298,7 +305,7 @@ class SimpleBolusViewModel: ObservableObject {
         self.displayMealEntry = displayMealEntry
         self.displayGlucosePreference = displayGlucosePreference
         cachedDisplayGlucoseUnit = displayGlucosePreference.unit
-        enteredBolusString = Self.doseAmountFormatter.string(from: 0.0)!
+        enteredBolusString = Self.bolusAmountFormatter.string(from: 0.0)!
         updateRecommendation()
         dosingDecision = BolusDosingDecision(for: .simpleBolus)
     }
@@ -329,7 +336,7 @@ class SimpleBolusViewModel: ObservableObject {
             }
             
             if let decision = dosingDecision, let insulinOnBoard = decision.insulinOnBoard, insulinOnBoard.value > 0, manualGlucoseQuantity != nil {
-                activeInsulin = Self.doseAmountFormatter.string(from: insulinOnBoard.value)
+                activeInsulin = Self.activeInsulinFormatter.string(from: insulinOnBoard.value)
             } else {
                 activeInsulin = nil
             }
@@ -346,9 +353,18 @@ class SimpleBolusViewModel: ObservableObject {
 
         let saveDate = Date()
 
+        let enteredBolusAmount = bolus?.doubleValue(for: .internationalUnit) ?? 0
+        let amountToDeliver = delegate.roundBolusVolume(units: enteredBolusAmount)
+
+        guard enteredBolusAmount == 0 || amountToDeliver > 0 else {
+            presentAlert(.bolusTooSmall)
+            return false
+        }
+
         // Authenticate if needed
-        if let bolus = bolus, bolus.doubleValue(for: .internationalUnit) > 0 {
-            let message = String(format: NSLocalizedString("Authenticate to Bolus %@ Units", comment: "The message displayed during a device authentication prompt for bolus specification"), enteredBolusString)
+        if amountToDeliver > 0 {
+            let amountToDeliverString = Self.bolusAmountFormatter.string(from: amountToDeliver) ?? String(amountToDeliver)
+            let message = String(format: NSLocalizedString("Authenticate to Bolus %@ Units", comment: "The message displayed during a device authentication prompt for bolus specification"), amountToDeliverString)
             let authenticated = await withCheckedContinuation { continuation in
                 authenticate(message) {
                     switch $0 {
@@ -402,10 +418,10 @@ class SimpleBolusViewModel: ObservableObject {
             }
         }
 
-        if let bolusVolume = bolus?.doubleValue(for: .internationalUnit), bolusVolume > 0 {
+        if amountToDeliver > 0 {
             do {
-                try await delegate.enactBolus(units: bolusVolume, decisionId: dosingDecision?.id, activationType: .activationTypeFor(recommendedAmount: recommendation, bolusAmount: bolusVolume))
-                dosingDecision?.manualBolusRequested = bolusVolume
+                try await delegate.enactBolus(units: amountToDeliver, decisionId: dosingDecision?.id, activationType: .activationTypeFor(recommendedAmount: recommendation, bolusAmount: amountToDeliver))
+                dosingDecision?.manualBolusRequested = amountToDeliver
             } catch {
                 log.error("Unable to enact bolus: %{public}@", String(describing: error))
                 return false

@@ -1068,8 +1068,10 @@ extension LoopDataManager {
             sensitivitySchedule: sensitivitySchedule,
             at: date)
 
+        let roundedBolusAmount = roundBolusVolume(units: bolusAmount.doubleValue(for: .internationalUnit))
+
         dosingDecision.manualBolusRecommendation = ManualBolusRecommendationWithDate(
-            recommendation: ManualBolusRecommendation(amount: bolusAmount.doubleValue(for: .internationalUnit), notice: notice),
+            recommendation: ManualBolusRecommendation(amount: roundedBolusAmount, notice: notice),
             date: now
         )
 
@@ -1332,7 +1334,10 @@ extension LoopDataManager: SimpleBolusViewModelDelegate {
     func enactBolus(units: Double, decisionId: UUID?, activationType: BolusActivationType) async throws {
         try await deliveryDelegate?.enactBolus(units: units, decisionId: decisionId, activationType: activationType)
     }
-    
+
+    func roundBolusVolume(units: Double) -> Double {
+        deliveryDelegate?.roundBolusVolume(units: units) ?? units
+    }
 }
 
 extension LoopDataManager: BolusEntryViewModelDelegate {    

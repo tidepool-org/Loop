@@ -255,6 +255,23 @@ class LoopDataManagerTests: XCTestCase {
         XCTAssertEqual(0.2, deliveryDelegate.lastEnact.bolus!, accuracy: defaultAccuracy)
     }
 
+    func testSimpleBolusRecommendationIsRoundedToSupportedBolusVolume() async {
+        glucoseStore.storedGlucose = [
+            StoredGlucoseSample(startDate: d(.minutes(-1)), quantity: .glucose(value: 120)),
+        ]
+
+        await loopDataManager.updateDisplayState()
+
+        // 23.7 g at 10 g/U is 2.37 U, which the mock pump's 0.05 U volumes can't deliver
+        let decision = loopDataManager.computeSimpleBolusRecommendation(
+            at: now,
+            mealCarbs: LoopQuantity(unit: .gram, doubleValue: 23.7),
+            manualGlucose: nil
+        )
+
+        XCTAssertEqual(2.35, decision?.manualBolusRecommendation?.recommendation.amount ?? 0, accuracy: 0.0001)
+    }
+
 
     func testHighAndFalling() async {
         glucoseStore.storedGlucose = [
