@@ -422,6 +422,51 @@ class LoopDataManagerTests: XCTestCase {
     }
 
 
+    // MARK: Automated treatment state (delivery arrow)
+
+    private func automatedTreatmentState(deliveringTempBasalAt unitsPerHour: Double) async -> AutomatedTreatmentState? {
+        glucoseStore.storedGlucose = [
+            StoredGlucoseSample(startDate: d(.minutes(-1)), quantity: .glucose(value: 120)),
+        ]
+        let dose = DoseEntry(
+            type: .tempBasal,
+            startDate: d(.minutes(-1)),
+            endDate: d(.minutes(29)),
+            value: unitsPerHour,
+            unit: .unitsPerHour,
+            decisionId: nil
+        )
+        deliveryDelegate.basalDeliveryState = .tempBasal(dose)
+        doseStore.doseHistory = [dose]
+
+        await loopDataManager.updateDisplayState()
+        return loopDataManager.automatedTreatmentState
+    }
+
+    func testDeliveryWithinFloatingPointErrorOfNeutralBasalIsNeutral() async {
+        // e.g. a pump reporting 1.2000000000000002 U/hr for a 1.2 U/hr temp basal (LOOP-5406)
+        let neutralBasal = loopDataManager.scheduledBasalRate(at: now)!
+
+        let slightlyAbove = await automatedTreatmentState(deliveringTempBasalAt: neutralBasal.nextUp)
+        XCTAssertEqual(slightlyAbove, .neutralNoOverride)
+
+        let slightlyBelow = await automatedTreatmentState(deliveringTempBasalAt: neutralBasal.nextDown)
+        XCTAssertEqual(slightlyBelow, .neutralNoOverride)
+    }
+
+    func testDeliveryOneIncrementFromNeutralBasalIsIncreasedOrDecreased() async {
+        let neutralBasal = loopDataManager.scheduledBasalRate(at: now)!
+
+        let increased = await automatedTreatmentState(deliveringTempBasalAt: neutralBasal + 0.05)
+        XCTAssertEqual(increased, .increasedInsulin)
+
+        let decreased = await automatedTreatmentState(deliveringTempBasalAt: neutralBasal - 0.05)
+        XCTAssertEqual(decreased, .decreasedInsulin)
+
+        let minimum = await automatedTreatmentState(deliveringTempBasalAt: 0)
+        XCTAssertEqual(minimum, .minimumDelivery)
+    }
+
     func testLoopRecommendsTempBasalWithoutEnactingIfOpenLoop() async {
         glucoseStore.storedGlucose = [
             StoredGlucoseSample(startDate: d(.minutes(-1)), quantity: .glucose(value: 150)),
@@ -560,6 +605,15 @@ class LoopDataManagerTests: XCTestCase {
 
         XCTAssertEqual(loopDataManager.lastManualBolus?.amount, 0.25)
         XCTAssertEqual(loopDataManager.lastManualBolus?.startDate, d(.minutes(-10)))
+    }
+
+    func testLastManualBolusIsVisibleForTwentyFourHours() {
+        // The home screen and watch check this on every redraw, since lastManualBolus itself only
+        // refreshes when loop cycles complete (LOOP-5530).
+        let bolus = LastManualBolus(amount: 1, startDate: now)
+        XCTAssertTrue(bolus.isVisible(at: now))
+        XCTAssertTrue(bolus.isVisible(at: now.addingTimeInterval(LastManualBolus.visibilityWindow)))
+        XCTAssertFalse(bolus.isVisible(at: now.addingTimeInterval(LastManualBolus.visibilityWindow + 1)))
     }
 
     func testLastManualBolusShowsBolusInProgressThenDeliveredAmount() async {

@@ -12,6 +12,7 @@ import LoopCore
 
 struct ActiveOverrideView: View {
     @Environment(LoopDataManager.self) var loopManager
+    @Environment(\.sizeClass) private var sizeClass
     @Environment(\.glucoseDisplayUnit) private var glucoseDisplayUnit
 
     @State private var crownValue: CGFloat = 0 // Tracks Digital Crown rotation
@@ -76,7 +77,7 @@ struct ActiveOverrideView: View {
         var text = Text(percent).bold()
 
         if let correctionRange = override.settings.targetRange {
-            text = text + Text(" • ")
+            text = text + Text(sizeClass.isLarge ? " • " : "\n")
             text = text + (Text(glucoseFormatter.string(from: correctionRange.lowerBound, includeUnit: false)!) +
                            Text("-") +
                            Text(glucoseFormatter.string(from: correctionRange.upperBound, includeUnit: false)!)).bold()
@@ -99,6 +100,8 @@ struct ActiveOverrideView: View {
             title
             presetDuration
             descriptionText
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
 

@@ -185,7 +185,15 @@ final class CarbAndBolusFlowViewModel: ObservableObject {
 
     private func sendSetBolusUserInfo(carbEntry: NewCarbEntry?, bolus: Double) async throws {
         let bolus = SetBolusUserInfo(value: bolus, startDate: Date(), contextDate: self.contextDate, carbEntry: carbEntry, activationType: .activationTypeFor(recommendedAmount: recommendedBolusAmount, bolusAmount: bolus))
-        let updatedContext = try await WCSession.default.sendBolusMessage(bolus)
+        let pendingCarbEntry = carbEntryUnderConsideration
+        carbEntryUnderConsideration = nil
+        let updatedContext: WatchContext
+        do {
+            updatedContext = try await WCSession.default.sendBolusMessage(bolus)
+        } catch {
+            carbEntryUnderConsideration = pendingCarbEntry
+            throw error
+        }
         if bolus.carbEntry != nil {
             if bolus.value == 0 {
                 // Notify for a successful carb entry (sans bolus)

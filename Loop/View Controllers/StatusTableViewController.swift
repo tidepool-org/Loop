@@ -1149,10 +1149,12 @@ final class StatusTableViewController: LoopChartsTableViewController {
     }
     
     private var iobFooterText: Text? {
+        let now = Date()
         if let lastManualDose = loopManager.lastManualBolus,
+           lastManualDose.isVisible(at: now),
            let formattedBolusValue = insulinFormatter.string(from: LoopQuantity(unit: .internationalUnit, doubleValue: lastManualDose.amount)) {
 
-            let hoursDifference = Date().timeIntervalSince(lastManualDose.startDate) / 3600
+            let hoursDifference = now.timeIntervalSince(lastManualDose.startDate) / 3600
 
             // Build a single Text view
             let footerText: Text

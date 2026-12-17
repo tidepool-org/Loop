@@ -51,6 +51,8 @@ struct CarbAndBolusFlow: View {
 
     // MARK: - State: Bolus Confirmation
     @State private var bolusConfirmationProgress: Double = 0
+    // Set once the crown confirms the bolus: from then on a new recommendation no longer applies.
+    @State private var isDeliveringConfirmedBolus = false
 
     // MARK: - Initialization
 
@@ -271,11 +273,13 @@ extension CarbAndBolusFlow {
 
     private var bolusConfirmationView: some View {
         BolusConfirmationView(progress: $bolusConfirmationProgress, onConfirmation: {
+            isDeliveringConfirmedBolus = true
             Task {
                 do {
                     try await self.viewModel.addCarbsAndDeliverBolus(self.bolusAmount)
                     dismiss()
                 } catch {
+                    isDeliveringConfirmedBolus = false
                     viewModel.error = .bolusMessageSendFailure
                 }
             }
@@ -337,7 +341,7 @@ extension CarbAndBolusFlow {
 
 extension CarbAndBolusFlow {
     private func handleNewBolusRecommendation(_ recommendedBolus: Double?) {
-        guard flowState != .carbEntry else {
+        guard flowState != .carbEntry, !isDeliveringConfirmedBolus else {
             return
         }
 
