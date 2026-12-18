@@ -96,6 +96,7 @@ class InAppModalAlertSchedulerTests: XCTestCase {
     var timerCreatedExepctation: XCTestExpectation?
 
     var mockTimer: Timer?
+    var currentDate = Date()
     var mockTimerTimeInterval: TimeInterval?
     var mockTimerRepeats: Bool?
     var mockAlertManagerResponder: MockAlertManagerResponder!
@@ -117,7 +118,8 @@ class InAppModalAlertSchedulerTests: XCTestCase {
         inAppModalAlertScheduler = InAppModalAlertScheduler(alertPresenter: mockViewController,
                                                             alertManagerResponder: mockAlertManagerResponder,
                                                             newActionFunc: MockAlertAction.init,
-                                                            newTimerFunc: newTimerFunc)
+                                                            newTimerFunc: newTimerFunc,
+                                                            now: { self.currentDate })
     }
     
     func testIssueImmediateAlert() {
@@ -283,6 +285,36 @@ class InAppModalAlertSchedulerTests: XCTestCase {
         XCTAssertNotNil(mockViewController.viewControllerPresented)
     }
     
+    func testDelayedAlertPastDueIsShownWhenAppBecomesActive() {
+        let alert = Alert(identifier: alertIdentifier, foregroundContent: foregroundContent, backgroundContent: backgroundContent, trigger: .delayed(interval: .minutes(5)))
+        inAppModalAlertScheduler.scheduleAlert(alert)
+
+        waitOnMain()
+        XCTAssertNil(mockViewController.viewControllerPresented)
+
+        // The device slept through the delay, so the timer hasn't fired yet
+        currentDate = currentDate.addingTimeInterval(.minutes(5))
+        inAppModalAlertScheduler.showDueAlerts()
+
+        waitOnMain()
+        let alertController = mockViewController.viewControllerPresented as? UIAlertController
+        XCTAssertEqual("FOREGROUND", alertController?.title)
+        XCTAssert(mockTimer?.isValid == false)
+    }
+
+    func testDelayedAlertNotYetDueIsNotShownWhenAppBecomesActive() {
+        let alert = Alert(identifier: alertIdentifier, foregroundContent: foregroundContent, backgroundContent: backgroundContent, trigger: .delayed(interval: .minutes(5)))
+        inAppModalAlertScheduler.scheduleAlert(alert)
+
+        waitOnMain()
+        currentDate = currentDate.addingTimeInterval(.minutes(4))
+        inAppModalAlertScheduler.showDueAlerts()
+
+        waitOnMain()
+        XCTAssertNil(mockViewController.viewControllerPresented)
+        XCTAssert(mockTimer?.isValid == true)
+    }
+
     func testIssueDelayedAlertWithoutForegroundContentDoesNothing() {
         let alert = Alert(identifier: alertIdentifier, foregroundContent: nil, backgroundContent: backgroundContent, trigger: .delayed(interval: 0.1))
         inAppModalAlertScheduler.scheduleAlert(alert)

@@ -6,6 +6,7 @@
 //  Copyright © 2020 LoopKit Authors. All rights reserved.
 //
 
+import Combine
 import UIKit
 import LoopKit
 
@@ -16,9 +17,10 @@ public class InAppModalAlertScheduler {
     private weak var alertManagerResponder: AlertManagerResponder?
 
     private var alertsPresented: [Alert.Identifier: (UIAlertController, Alert)] = [:]
-    private var alertsPending: [Alert.Identifier: (Timer, Alert)] = [:]
+    private var alertsPending: [Alert.Identifier: (timer: Timer, alert: Alert, dueDate: Date?)] = [:]
     private var alertsQueued: [Alert.Identifier: UUID] = [:]
     private var lastPresentation: Task<Void, Never>?
+    private var cancellables: Set<AnyCancellable> = []
 
     typealias ActionFactoryFunction = (String?, UIAlertAction.Style, ((UIAlertAction) -> Void)?) -> UIAlertAction
     private let newActionFunc: ActionFactoryFunction
@@ -28,17 +30,30 @@ public class InAppModalAlertScheduler {
     typealias TimerFactoryFunction = (TimeInterval, Bool, (() -> Void)?) -> Timer
     private let newTimerFunc: TimerFactoryFunction
 
+    private let now: () -> Date
+
     init(alertPresenter: AlertPresenter?,
          alertManagerResponder: AlertManagerResponder,
          newActionFunc: @escaping ActionFactoryFunction = UIAlertAction.init,
-         newTimerFunc: TimerFactoryFunction? = nil)
+         newTimerFunc: TimerFactoryFunction? = nil,
+         now: @escaping () -> Date = Date.init)
     {
         self.alertPresenter = alertPresenter
         self.alertManagerResponder = alertManagerResponder
         self.newActionFunc = newActionFunc
+        self.now = now
         self.newTimerFunc = newTimerFunc ?? { timeInterval, repeats, block in
             return Timer.scheduledTimer(withTimeInterval: timeInterval, repeats: repeats) { _ in block?() }
         }
+
+        // Timers don't advance while the device sleeps, so a delayed alert that came due while the phone was
+        // locked would otherwise show up late, once its timer caught up (LOOP-5539).
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.showDueAlerts()
+            }
+            .store(in: &cancellables)
     }
 
     public func scheduleAlert(_ alert: Alert) {
@@ -73,8 +88,17 @@ public class InAppModalAlertScheduler {
 
     func removePendingAlert(identifier: Alert.Identifier) {
         guard let alertPending = alertsPending[identifier] else { return }
-        alertPending.0.invalidate()
+        alertPending.timer.invalidate()
         clearPendingAlert(identifier: identifier)
+    }
+
+    func showDueAlerts() {
+        let now = now()
+        for (identifier, pending) in alertsPending {
+            guard let dueDate = pending.dueDate, dueDate <= now else { continue }
+            log.default("Showing modal alert whose timer is behind its due date: %{public}@", String(describing: identifier))
+            pending.timer.fire()
+        }
     }
 }
 
@@ -85,6 +109,7 @@ extension InAppModalAlertScheduler {
         guard alert.foregroundContent != nil else {
             return
         }
+        let dueDate = repeats ? nil : now().addingTimeInterval(interval)
         DispatchQueue.main.async {
             if self.isAlertPending(identifier: alert.identifier) {
                 return
@@ -95,7 +120,7 @@ extension InAppModalAlertScheduler {
                     self?.clearPendingAlert(identifier: alert.identifier)
                 }
             }
-            self.addPendingAlert(alert: alert, timer: timer)
+            self.addPendingAlert(alert: alert, timer: timer, dueDate: dueDate)
         }
     }
     
@@ -136,10 +161,10 @@ extension InAppModalAlertScheduler {
         }
     }
     
-    private func addPendingAlert(alert: Alert, timer: Timer) {
+    private func addPendingAlert(alert: Alert, timer: Timer, dueDate: Date?) {
         dispatchPrecondition(condition: .onQueue(.main))
 
-        alertsPending[alert.identifier] = (timer, alert)
+        alertsPending[alert.identifier] = (timer, alert, dueDate)
     }
 
     private func addPresentedAlert(alert: Alert, controller: UIAlertController) {

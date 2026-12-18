@@ -304,6 +304,11 @@ struct SimpleBolusView: View {
                 title: Text("Unable to Save Manual Glucose Entry", comment: "Alert title for a manual glucose entry persistence error"),
                 message: Text("An error occurred while trying to save your manual glucose entry.", comment: "Alert message for a manual glucose entry persistence error")
             )
+        case .bolusTooSmall:
+            return SwiftUI.Alert(
+                title: Text("Bolus Too Small", comment: "Alert title for a bolus too small validation error"),
+                message: Text("The bolus amount entered is smaller than the minimum deliverable.", comment: "Alert message for a bolus too small validation error")
+            )
         case .infoPopup:
             return closedLoopOffInformationalModal()
         }
@@ -414,6 +419,10 @@ struct SimpleBolusCalculatorView_Previews: PreviewProvider {
         }
         
         func storeManualBolusDosingDecision(_ bolusDosingDecision: BolusDosingDecision, withDate date: Date) {
+        }
+
+        func roundBolusVolume(units: Double) -> Double {
+            (units * 20).rounded(.down) / 20
         }
         
         var displayGlucosePreference: DisplayGlucosePreference {

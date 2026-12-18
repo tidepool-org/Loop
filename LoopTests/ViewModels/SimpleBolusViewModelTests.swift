@@ -28,6 +28,7 @@ class SimpleBolusViewModelTests: XCTestCase {
     var enactedBolus: (units: Double, activationType: BolusActivationType)?
     var currentIOB: InsulinValue = SimpleBolusViewModelTests.noIOB
     var currentRecommendation: Double = 0
+    var supportedBolusVolumesPerUnit = 20
     var displayGlucosePreference: DisplayGlucosePreference = DisplayGlucosePreference(displayGlucoseUnit: .milligramsPerDeciliter)
 
     static var noIOB = InsulinValue(startDate: Date(), value: 0)
@@ -37,7 +38,9 @@ class SimpleBolusViewModelTests: XCTestCase {
         addedGlucose = []
         addedCarbEntry = nil
         enactedBolus = nil
+        storedBolusDecision = nil
         currentRecommendation = 0
+        supportedBolusVolumesPerUnit = 20
     }
 
     func testFailedAuthenticationShouldNotSaveDataOrBolus() async {
@@ -259,6 +262,56 @@ class SimpleBolusViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.enteredBolusString, "3")
         XCTAssertEqual(viewModel.activeNotice, .recommendationExceedsMaxBolus)
     }
+
+    func testRecommendationShowsPumpDeliveryResolution() {
+        let viewModel = SimpleBolusViewModel(delegate: self, displayMealEntry: false, displayGlucosePreference: displayGlucosePreference)
+        supportedBolusVolumesPerUnit = 100
+
+        currentRecommendation = 1.21
+        viewModel.manualGlucoseString = "250"
+
+        XCTAssertEqual("1.21", viewModel.recommendedBolus)
+        XCTAssertEqual("1.21", viewModel.enteredBolusString)
+    }
+
+    func testEnteredBolusIsRoundedToSupportedVolumeBeforeAuthentication() async {
+        let viewModel = SimpleBolusViewModel(delegate: self, displayMealEntry: false, displayGlucosePreference: displayGlucosePreference)
+        var authenticationMessage: String?
+        viewModel.authenticate = { (description, completion) in
+            authenticationMessage = description
+            completion(.success)
+        }
+
+        currentRecommendation = 1.2
+        viewModel.enteredCarbString = "12"
+        viewModel.enteredBolusString = "1.234"
+
+        let _ = await viewModel.saveAndDeliver()
+
+        XCTAssertEqual("Authenticate to Bolus 1.2 Units", authenticationMessage)
+        XCTAssertEqual(1.2, enactedBolus?.units)
+        XCTAssertEqual(.manualRecommendationAccepted, enactedBolus?.activationType)
+        XCTAssertEqual(1.2, storedBolusDecision?.manualBolusRequested)
+        XCTAssertEqual(1.2, storedBolusDecision?.manualBolusRecommendation?.recommendation.amount)
+    }
+
+    func testBolusBelowSmallestSupportedVolumeIsNotDelivered() async {
+        let viewModel = SimpleBolusViewModel(delegate: self, displayMealEntry: false, displayGlucosePreference: displayGlucosePreference)
+        var didAuthenticate = false
+        viewModel.authenticate = { (description, completion) in
+            didAuthenticate = true
+            completion(.success)
+        }
+
+        viewModel.enteredBolusString = "0.03"
+
+        let saved = await viewModel.saveAndDeliver()
+
+        XCTAssertFalse(saved)
+        XCTAssertFalse(didAuthenticate)
+        XCTAssertNil(enactedBolus)
+        XCTAssertEqual(.bolusTooSmall, viewModel.activeAlert)
+    }
 }
 
 extension SimpleBolusViewModelTests: SimpleBolusViewModelDelegate {
@@ -305,6 +358,12 @@ extension SimpleBolusViewModelTests: SimpleBolusViewModelDelegate {
                                                                                date: date)
         decision.insulinOnBoard = currentIOB
         return decision
+    }
+
+    // Like PumpManager.roundToSupportedBolusVolume: the largest supported volume that doesn't exceed units
+    func roundBolusVolume(units: Double) -> Double {
+        let supportedBolusVolumes = (1...(30 * supportedBolusVolumesPerUnit)).map { Double($0) / Double(supportedBolusVolumesPerUnit) }
+        return supportedBolusVolumes.last(where: { $0 <= units }) ?? 0
     }
 
 
