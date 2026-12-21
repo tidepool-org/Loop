@@ -11,6 +11,7 @@ import LoopKit
 import Foundation
 import LoopCore
 import LoopAlgorithm
+import SwiftUI
 
 extension CLKComplicationTemplate {
 
@@ -158,10 +159,13 @@ extension CLKComplicationTemplate {
             }
         case .graphicCircular:
             if #available(watchOSApplicationExtension 5.0, *) {
-                return CLKComplicationTemplateGraphicCircularOpenGaugeSimpleText(
-                    gaugeProvider: CLKSimpleGaugeProvider(style: .fill, gaugeColor: tintColor, fillFraction: 1),
-                    bottomTextProvider: CLKSimpleTextProvider(text: trendString),
-                    centerTextProvider: CLKSimpleTextProvider(text: glucoseString)
+                return CLKComplicationTemplateGraphicCircularView(
+                    GlucoseOpenGaugeView(
+                        centerText: glucoseString,
+                        bottomText: trendString,
+                        gaugeColor: Color(tintColor),
+                        accessibilityLabel: accessibilityStrings.joined(separator: ", ")
+                    )
                 )
             } else {
                 return nil
@@ -199,10 +203,13 @@ extension CLKComplicationTemplate {
             }
         case .graphicExtraLarge:
             if #available(watchOSApplicationExtension 5.0, *) {
-                return CLKComplicationTemplateGraphicExtraLargeCircularOpenGaugeSimpleText(
-                    gaugeProvider: CLKSimpleGaugeProvider(style: .fill, gaugeColor: tintColor, fillFraction: 1),
-                    bottomTextProvider: CLKSimpleTextProvider(text: trendString),
-                    centerTextProvider: CLKSimpleTextProvider(text: glucoseString)
+                return CLKComplicationTemplateGraphicExtraLargeCircularView(
+                    GlucoseOpenGaugeView(
+                        centerText: glucoseString,
+                        bottomText: trendString,
+                        gaugeColor: Color(tintColor),
+                        accessibilityLabel: accessibilityStrings.joined(separator: ", ")
+                    )
                 )
             } else {
                 return nil
