@@ -77,6 +77,10 @@ extension InsulinDeliveryLogEvent {
             return nil
         }
     }
+
+    var logDate: Date {
+        endDate ?? date
+    }
 }
 
 extension Array<InsulinDeliveryLogEvent> {
@@ -108,7 +112,7 @@ extension Array<InsulinDeliveryLogEvent> {
         var itemsByHourRange = [LogSegment]()
         
         for item in sortedByDate() {
-            let components = calendar.dateComponents([.day, .hour], from: item.endDate ?? item.date)
+            let components = calendar.dateComponents([.day, .hour], from: item.logDate)
             
             guard let hourStart = calendar.date(from: components), let hourEnd = calendar.date(byAdding: .hour, value: 1, to: hourStart) else {
                 continue
