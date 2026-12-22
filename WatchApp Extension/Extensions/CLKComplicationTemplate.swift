@@ -101,7 +101,7 @@ extension CLKComplicationTemplate {
         let glucoseAndTrend = "\(glucoseString)\(trendString)"
         var accessibilityStrings = [glucoseString]
 
-        if let trend = trend {
+        if let trend, !isGlucoseStale {
             accessibilityStrings.append(trend.localizedDescription)
         }
 

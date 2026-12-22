@@ -106,15 +106,25 @@ struct InsulinDeliveryLog: View {
             } action: { frame in
                 dayHeaderTracker.headerMoved(for: day, to: frame)
             }
-            .onDisappear {
-                dayHeaderTracker.headerDisappeared(for: day)
-            }
+            .modifier(DayVisibilityReporter { id in
+                dayHeaderTracker.headerAppeared(for: day, id: id)
+            } onDisappear: { id in
+                dayHeaderTracker.headerDisappeared(for: day, id: id)
+            })
             
             if isFirst, isFiltered {
                 selectedFilterLabel
             }
         }
         .modifier(HiddenWhenSticky(day: day, isFirst: isFirst, isFiltered: isFiltered, tracker: dayHeaderTracker))
+    }
+    
+    private func rowVisibilityReporter(for day: Date) -> DayVisibilityReporter {
+        DayVisibilityReporter { id in
+            dayHeaderTracker.rowAppeared(for: day, id: id)
+        } onDisappear: { id in
+            dayHeaderTracker.rowDisappeared(id: id)
+        }
     }
     
     @ViewBuilder
@@ -148,6 +158,7 @@ struct InsulinDeliveryLog: View {
                             .padding(.vertical)
                             .frame(maxWidth: .infinity)
                             .background(Color(UIColor.systemGray5))
+                            .modifier(rowVisibilityReporter(for: day.startOfDay))
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
                     case .event(let event):
@@ -163,6 +174,7 @@ struct InsulinDeliveryLog: View {
                                 .opacity(0)
                             }
                         }
+                        .modifier(rowVisibilityReporter(for: day.startOfDay))
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { _ in
@@ -237,7 +249,10 @@ private final class DayHeaderTracker {
     static let bottomPadding: CGFloat = 12
     static let rowSpacing: CGFloat = 12
     
-    private var frames: [Date: CGRect] = [:]
+    private var headerFrames: [Date: CGRect] = [:]
+    private var visibleHeaders: [Date: UUID] = [:]
+    private var visibleRows: [UUID: Date] = [:]
+    private var lastHeaderFrame: CGRect?
     private var top: CGFloat = 0
     private var barHeight: CGFloat = 0
     
@@ -250,25 +265,48 @@ private final class DayHeaderTracker {
     }
     
     func headerMoved(for day: Date, to frame: CGRect) {
-        frames[day] = frame
+        headerFrames[day] = frame
+        lastHeaderFrame = frame
     }
     
-    func headerDisappeared(for day: Date) {
-        guard let frame = frames[day] else { return }
+    func headerAppeared(for day: Date, id: UUID) {
+        visibleHeaders[day] = id
+    }
+    
+    func headerDisappeared(for day: Date, id: UUID) {
+        guard visibleHeaders[day] == id else { return }
         
-        let leftThroughTop = frame.minY < 300
-        frames[day] = frame.offsetBy(dx: 0, dy: leftThroughTop ? -10_000 : 10_000)
+        visibleHeaders[day] = nil
+    }
+    
+    func rowAppeared(for day: Date, id: UUID) {
+        visibleRows[id] = day
+    }
+    
+    func rowDisappeared(id: UUID) {
+        visibleRows[id] = nil
+    }
+    
+    private func headerFrame(for day: Date) -> CGRect? {
+        if visibleHeaders[day] != nil {
+            return headerFrames[day]
+        }
+        
+        let isAboveVisibleContent = visibleRows.values.contains { $0 <= day } || visibleHeaders.keys.contains { $0 < day }
+        guard isAboveVisibleContent, let lastHeaderFrame else { return nil }
+        
+        return CGRect(x: lastHeaderFrame.minX, y: top - 10_000, width: lastHeaderFrame.width, height: lastHeaderFrame.height)
     }
     
     func isSticky(_ day: Date, isFirst: Bool) -> Bool {
-        guard let frame = frames[day] else { return false }
+        guard let frame = headerFrame(for: day) else { return false }
         
         return frame.minY - top <= stickyThreshold(for: frame, isFirst: isFirst)
     }
     
     func stickyLayout(for days: [Date], isFiltered: Bool) -> StickyLayout? {
         let stickyDays = days.filter { isSticky($0, isFirst: $0 == days.first) }
-        guard let day = stickyDays.last, let frame = frames[day] else { return nil }
+        guard let day = stickyDays.last, let frame = headerFrame(for: day) else { return nil }
         
         let isFirst = day == days.first
         let threshold = stickyThreshold(for: frame, isFirst: isFirst)
@@ -301,6 +339,19 @@ private final class DayHeaderTracker {
     private func stickyThreshold(for frame: CGRect, isFirst: Bool) -> CGFloat {
         let rowThreshold = frame.height + Self.topPadding + Self.bottomPadding
         return isFirst ? rowThreshold : max(rowThreshold, barHeight)
+    }
+}
+
+private struct DayVisibilityReporter: ViewModifier {
+    @State private var id = UUID()
+    
+    let onAppear: (UUID) -> Void
+    let onDisappear: (UUID) -> Void
+    
+    func body(content: Content) -> some View {
+        content
+            .onAppear { onAppear(id) }
+            .onDisappear { onDisappear(id) }
     }
 }
 
