@@ -378,7 +378,18 @@ extension SettingsManager {
         }
     }
 
+    static let maximumCustomPresetCount = 24
+
+    var isCustomPresetLimitReached: Bool {
+        settings.overridePresets.filter { ActivityPreset(preset: $0) == nil }.count >= Self.maximumCustomPresetCount
+    }
+
     func createPreset(_ preset: TemporaryPreset) {
+        guard !isCustomPresetLimitReached else {
+            log.error("Not saving new preset: already at the limit of %d custom presets", Self.maximumCustomPresetCount)
+            return
+        }
+
         mutateLoopSettings { settings in
             settings.overridePresets.append(preset)
         }

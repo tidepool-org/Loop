@@ -606,6 +606,7 @@
 		E9C58A7E24DB529A00487A17 /* dynamic_glucose_effect_partially_observed.json in Resources */ = {isa = PBXBuildFile; fileRef = E9C58A7924DB529A00487A17 /* dynamic_glucose_effect_partially_observed.json */; };
 		E9C58A7F24DB529A00487A17 /* counteraction_effect_falling_glucose.json in Resources */ = {isa = PBXBuildFile; fileRef = E9C58A7A24DB529A00487A17 /* counteraction_effect_falling_glucose.json */; };
 		E9C58A8024DB529A00487A17 /* insulin_effect.json in Resources */ = {isa = PBXBuildFile; fileRef = E9C58A7B24DB529A00487A17 /* insulin_effect.json */; };
+		F2E89E009CF745C39165A07E /* GlucoseOpenGaugeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6ECA7E582E44078B8B533B0 /* GlucoseOpenGaugeView.swift */; };
 		F56C571D12A237D5F4CBD550 /* InsulinDeliveryLogViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1C60867AD30D891906B8B3 /* InsulinDeliveryLogViewModelTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -1303,6 +1304,7 @@
 		B4E96D5C248A82A2002DABAD /* StatusBarHUDView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = StatusBarHUDView.xib; sourceTree = "<group>"; };
 		B4F3D25024AF890C0095CE44 /* BluetoothStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothStateManager.swift; sourceTree = "<group>"; };
 		B4FEEF7C24B8A71F00A8DF9B /* DeviceDataManager+DeviceStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DeviceDataManager+DeviceStatus.swift"; sourceTree = "<group>"; };
+		B6ECA7E582E44078B8B533B0 /* GlucoseOpenGaugeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseOpenGaugeView.swift; sourceTree = "<group>"; };
 		C1004DEF2981F5B700B8CF94 /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = da; path = da.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C1004DF12981F5B700B8CF94 /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = da; path = da.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C1004DF42981F5B700B8CF94 /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = da; path = da.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -2583,6 +2585,7 @@
 				B47BA4272F506D50006BAAB3 /* CompleteOnboardingView.swift */,
 				89A605EE2432925D009C1096 /* CompletionCheckmark.swift */,
 				895788B4242E69C8002CB114 /* Extensions */,
+				B6ECA7E582E44078B8B533B0 /* GlucoseOpenGaugeView.swift */,
 				C17D52032E7F0568001D2AD2 /* LabelValueRow.swift */,
 				C1550B0B2E6F249A009369DC /* LoopCircleView.swift */,
 				C17D52012E7F03CF001D2AD2 /* LoopHeader.swift */,
@@ -3809,6 +3812,7 @@
 				4F11D3C420DD881A006E072C /* WatchHistoricalGlucose.swift in Sources */,
 				89E08FCA242E7714000D719B /* UIFont.swift in Sources */,
 				4328E0281CFBE2C500E199AA /* CLKComplicationTemplate.swift in Sources */,
+				F2E89E009CF745C39165A07E /* GlucoseOpenGaugeView.swift in Sources */,
 				432CF87520D8AC950066B889 /* NSUserDefaults+WatchApp.swift in Sources */,
 				C10C57EC2E7070FF00A4825C /* PresetsListView.swift in Sources */,
 				C1275DDB2E8175B40013B99D /* PresetConfirmationView.swift in Sources */,

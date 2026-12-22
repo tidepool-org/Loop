@@ -65,6 +65,7 @@ struct PresetsView: View {
     @State private var showingMenu: Bool = false
     @State private var presentCreateView: Bool = false
     @State private var presentTrainingNeededAlert: Bool = false
+    @State private var presentPresetLimitReachedAlert: Bool = false
     @State private var showPresetsTrainingSheet: Bool = false
     @State private var activeSheet: ActiveSheet?
     @State private var navigationPath = NavigationPath()
@@ -152,10 +153,12 @@ struct PresetsView: View {
                             }
                             
                             Button(action: {
-                                if trainingCompletion.isComplete {
-                                    presentCreateView = true
-                                } else {
+                                if !trainingCompletion.isComplete {
                                     presentTrainingNeededAlert = true
+                                } else if settingsManager.isCustomPresetLimitReached {
+                                    presentPresetLimitReachedAlert = true
+                                } else {
+                                    presentCreateView = true
                                 }
                             }) {
                                 Image(systemName: "plus")
@@ -322,6 +325,16 @@ struct PresetsView: View {
         }
         .alert(isPresented: $presentTrainingNeededAlert) {
             trainingNeededAlert
+        }
+        .alert(
+            Text("Preset Limit Reached", comment: "Preset limit reached alert title"),
+            isPresented: $presentPresetLimitReachedAlert
+        ) {
+            Button(role: .cancel) { } label: {
+                Text("OK", comment: "Preset limit reached alert dismiss button")
+            }
+        } message: {
+            Text("You can save up to \(SettingsManager.maximumCustomPresetCount) custom presets.", comment: "Preset limit reached alert message (1: maximum number of custom presets)")
         }
     }
     

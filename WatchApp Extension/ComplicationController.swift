@@ -11,6 +11,7 @@ import WatchKit
 import LoopKit
 import os.log
 import LoopAlgorithm
+import SwiftUI
 
 final class ComplicationController: NSObject, CLKComplicationDataSource {
     
@@ -172,7 +173,13 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
 
     func getLocalizableSampleTemplate(for family: CLKComplicationFamily) -> CLKComplicationTemplate? {
         let glucoseAndTrendText = CLKSimpleTextProvider.localizableTextProvider(withStringsFileTextKey: "120↘︎")
-        let glucoseText = CLKSimpleTextProvider.localizableTextProvider(withStringsFileTextKey: "120")
+        let sampleGlucose = NSLocalizedString("120", tableName: "ckcomplication", comment: "The complication template example glucose string")
+        let sampleGaugeView = GlucoseOpenGaugeView(
+            centerText: sampleGlucose,
+            bottomText: "↘︎",
+            gaugeColor: Color(UIColor.tintColor),
+            accessibilityLabel: sampleGlucose
+        )
         let timeText = CLKSimpleTextProvider.localizableTextProvider(withStringsFileTextKey: "3MIN")
 
         switch family {
@@ -199,11 +206,7 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
             }
         case .graphicCircular:
             if #available(watchOSApplicationExtension 5.0, *) {
-                return CLKComplicationTemplateGraphicCircularOpenGaugeSimpleText(
-                    gaugeProvider: CLKSimpleGaugeProvider(style: .fill, gaugeColor: .tintColor, fillFraction: 1),
-                    bottomTextProvider: glucoseText,
-                    centerTextProvider: CLKSimpleTextProvider(text: "↘︎")
-                )
+                return CLKComplicationTemplateGraphicCircularView(sampleGaugeView)
             } else {
                 return nil
             }
@@ -226,11 +229,7 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
             }
         case .graphicExtraLarge:
             if #available(watchOSApplicationExtension 5.0, *) {
-                return CLKComplicationTemplateGraphicExtraLargeCircularOpenGaugeSimpleText(
-                    gaugeProvider: CLKSimpleGaugeProvider(style: .fill, gaugeColor: .tintColor, fillFraction: 1),
-                    bottomTextProvider: glucoseText,
-                    centerTextProvider: CLKSimpleTextProvider(text: "↘︎")
-                )
+                return CLKComplicationTemplateGraphicExtraLargeCircularView(sampleGaugeView)
             } else {
                 return nil
             }

@@ -37,6 +37,15 @@ class InsulinDeliveryLogViewModel {
         }
     }
     
+    struct LogDay: Identifiable {
+        let startOfDay: Date
+        let displays: [LogEventDisplay]
+        
+        var id: Date {
+            startOfDay
+        }
+    }
+    
     struct DisplayData: Hashable {
         let insulinDeliveryState: InsulinDeliveryOverview.State, insulinDeliveryStateUpdatedDate: Date, currentBasalRate: DatedQuantity, lastAutoBolus: DatedQuantity?, totalInsulinDelivered: LoopQuantity, events: [InsulinDeliveryLogEvent]
     }
@@ -55,6 +64,20 @@ class InsulinDeliveryLogViewModel {
         return formatter
     }()
     
+    private let relativeDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        
+        return formatter
+    }()
+    
+    func dayTitle(for day: Date) -> String {
+        "\(relativeDayFormatter.string(from: day)), \(day.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+    
     private let loopDataManager: LoopDataManager
     private let pumpManager: PumpManager
     
@@ -64,12 +87,10 @@ class InsulinDeliveryLogViewModel {
     
     var selectedFilterOption: FilterOptions = .all
     
-    var logEventDisplays: [LogEventDisplay] {
-        var displayEvents: [LogEventDisplay] = []
-        
+    var logDays: [LogDay] {
         switch state {
         case .fetched(let data), .refreshing(let data):
-            data.events.filter {
+            let events = data.events.filter {
                 switch selectedFilterOption {
                 case .userInitiated:
                     switch $0.type {
@@ -86,17 +107,29 @@ class InsulinDeliveryLogViewModel {
                 case .all:
                     return true
                 }
-            }.segmentItemsByHour().forEach { events in
-                displayEvents.append(.title(id: UUID(), "\(events.start.formatted(date: .omitted, time: .shortened)) - \(events.end.formatted(date: .omitted, time: .shortened))"))
-                events.events.forEach { event in
-                    displayEvents.append(.event(event))
-                }
             }
+            return Self.logDays(from: events, now: Date())
         case .loading:
-            break
+            return []
         }
+    }
+    
+    var logEventDisplays: [LogEventDisplay] {
+        logDays.flatMap(\.displays)
+    }
+    
+    static func logDays(from events: [InsulinDeliveryLogEvent], now: Date) -> [LogDay] {
+        let today = Calendar.current.startOfDay(for: now)
+        let eventsByDay = Dictionary(grouping: events) { min(Calendar.current.startOfDay(for: $0.logDate), today) }
         
-        return displayEvents
+        return eventsByDay.sorted { $0.key > $1.key }.map { startOfDay, events in
+            LogDay(
+                startOfDay: startOfDay,
+                displays: events.segmentItemsByHour().flatMap { segment in
+                    [.title(id: UUID(), "\(segment.start.formatted(date: .omitted, time: .shortened)) - \(segment.end.formatted(date: .omitted, time: .shortened))")] + segment.events.map { .event($0) }
+                }
+            )
+        }
     }
     
     var eventCount: Int {
@@ -183,9 +216,13 @@ class InsulinDeliveryLogViewModel {
                 currentBasalRate: fetchCurrentBasal() ?? DatedQuantity(date: TestingDate.currentTestingDate(), quantity: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: 0)),
                 lastAutoBolus: lastAutoBolus,
                 totalInsulinDelivered: totalInsulinDelivered,
-                events: events
+                events: Self.eventsForLog(events, since: startDate)
             )
         )
+    }
+
+    static func eventsForLog(_ events: [InsulinDeliveryLogEvent], since startDate: Date) -> [InsulinDeliveryLogEvent] {
+        events.filter { $0.logDate >= startDate }
     }
     
     private func fetchStatusState() -> InsulinDeliveryOverview.State {
